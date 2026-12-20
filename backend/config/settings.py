@@ -3,6 +3,7 @@
 import os
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -104,7 +105,7 @@ DB_PASSWORD = os.environ.get('DB_PASSWORD', '')
 DB_HOST = os.environ.get('DB_HOST', '127.0.0.1')
 DB_PORT = os.environ.get('DB_PORT', '3306')
 
-db_config = {
+db_config: dict[str, Any] = {
     'ENGINE': DB_ENGINE,
     'NAME': DB_NAME if DB_ENGINE != 'django.db.backends.sqlite3' else str(BASE_DIR / DB_NAME),
 }
@@ -147,7 +148,14 @@ MEDIA_URL = '/media/'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Django REST Framework Configuration
-REST_FRAMEWORK = {
+_DEFAULT_RENDERER_CLASSES: tuple[str, ...] = (
+    'rest_framework.renderers.JSONRenderer',
+    'rest_framework.renderers.BrowsableAPIRenderer',
+) if DEBUG else (
+    'rest_framework.renderers.JSONRenderer',
+)
+
+REST_FRAMEWORK: dict[str, Any] = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
@@ -158,17 +166,9 @@ REST_FRAMEWORK = {
         'django_filters.rest_framework.DjangoFilterBackend',
         'rest_framework.filters.SearchFilter',
     ),
-    'DEFAULT_RENDERER_CLASSES': (
-        'rest_framework.renderers.JSONRenderer',
-    ),
+    'DEFAULT_RENDERER_CLASSES': _DEFAULT_RENDERER_CLASSES,
     'EXCEPTION_HANDLER': 'apps.common.exceptions.custom_exception_handler',
 }
-
-if DEBUG:
-    REST_FRAMEWORK['DEFAULT_RENDERER_CLASSES'] = (
-        'rest_framework.renderers.JSONRenderer',
-        'rest_framework.renderers.BrowsableAPIRenderer',
-    )
 
 # SimpleJWT Configuration
 SIMPLE_JWT = {

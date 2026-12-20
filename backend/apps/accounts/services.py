@@ -71,8 +71,16 @@ class AuthService:
             pass
 
     @staticmethod
-    def build_user_payload(user) -> dict:
+    def build_user_payload(user, request=None) -> dict:
         """Build the authenticated user dictionary expected by the React frontend."""
+        avatar_url = None
+        if getattr(user, 'avatar', None):
+            try:
+                raw_url = user.avatar.url
+                avatar_url = request.build_absolute_uri(raw_url) if request else raw_url
+            except ValueError:
+                avatar_url = None
+
         payload = {
             'id': user.id,
             'username': user.username,
@@ -80,6 +88,7 @@ class AuthService:
             'email': user.email,
             'role': user.role,
             'status': user.status,
+            'avatar': avatar_url,
             'date_joined': user.date_joined.isoformat() if user.date_joined else None,
         }
 

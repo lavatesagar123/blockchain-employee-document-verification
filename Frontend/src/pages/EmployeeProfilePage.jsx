@@ -8,7 +8,7 @@ import { ErrorState } from '../components/ErrorState';
 import { Modal } from '../components/Modal';
 import { FormField } from '../components/FormField';
 import { useToast } from '../components/Toast';
-import { getInitials } from '../utils/formatters';
+import { AvatarUpload } from '../components/AvatarUpload';
 import {
   User,
   Mail,
@@ -100,9 +100,12 @@ export const EmployeeProfilePage = () => {
           {/* Overview Hero Card */}
           <div className="profile-overview-card">
             <div className="profile-main-info">
-              <div className="profile-large-avatar">
-                {getInitials(displayName)}
-              </div>
+              <AvatarUpload
+                name={displayName}
+                avatarUrl={profile.avatar ?? user?.avatar}
+                variant="employee"
+                onAvatarChange={(avatar) => setProfile((prev) => ({ ...prev, avatar }))}
+              />
               <div className="profile-text">
                 <h2>{displayName}</h2>
                 <p>

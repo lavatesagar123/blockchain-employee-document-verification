@@ -9,13 +9,25 @@ User = get_user_model()
 
 
 class AdminProfileSerializer(serializers.ModelSerializer):
+    avatar = serializers.SerializerMethodField()
+
     class Meta:
         model = User
         fields = [
-            'id', 'username', 'name', 'email', 'role',
+            'id', 'username', 'name', 'email', 'role', 'avatar',
             'status', 'date_joined', 'last_login', 'updated_at',
         ]
-        read_only_fields = ['id', 'role', 'status', 'date_joined', 'last_login', 'updated_at']
+        read_only_fields = ['id', 'role', 'status', 'avatar', 'date_joined', 'last_login', 'updated_at']
+
+    def get_avatar(self, obj):
+        if getattr(obj, 'avatar', None):
+            try:
+                request = self.context.get('request')
+                raw_url = obj.avatar.url
+                return request.build_absolute_uri(raw_url) if request else raw_url
+            except ValueError:
+                return None
+        return None
 
 
 class AdminProfileUpdateSerializer(serializers.Serializer):

@@ -116,7 +116,7 @@ blockchain emp system/
 
 | Setting | Value |
 |---|---|
-| **Hostname** | `127.0.0.1` |
+| **Hostname** | `localhost` |
 | **Port** | `3307` *(local MySQL80 port in this environment; use `3306` if your MySQL runs on the default port)* |
 | **Username** | `root` |
 | **Password** | Your MySQL `root` password (configured in `backend/.env`) |
@@ -129,7 +129,7 @@ blockchain emp system/
 3. Enter:
    - **Connection Name**: `TrustDoc MySQL`
    - **Connection Method**: `Standard (TCP/IP)`
-   - **Hostname**: `127.0.0.1`
+   - **Hostname**: `localhost`
    - **Port**: `3307`
    - **Username**: `root`
 4. Click **Store in Vault...** and enter your MySQL password.
@@ -168,13 +168,13 @@ blockchain emp system/
    ```env
    DJANGO_SECRET_KEY=<your-strong-secret-key>
    DJANGO_DEBUG=True
-   DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1
+   DJANGO_ALLOWED_HOSTS=localhost,
 
    DB_ENGINE=django.db.backends.mysql
    DB_NAME=trustdoc_db
    DB_USER=root
    DB_PASSWORD=<your-mysql-password>
-   DB_HOST=127.0.0.1
+   DB_HOST=
    DB_PORT=3307
 
    CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173

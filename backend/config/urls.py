@@ -1,5 +1,7 @@
 """Root URL configuration for TrustDoc modular backend."""
 
+from django.conf import settings
+from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 from rest_framework.permissions import AllowAny
@@ -29,3 +31,6 @@ urlpatterns = [
     path('api/audit-logs/', include('apps.audit_logs.urls')),
     path('api/dashboard/', include('apps.dashboard.urls')),
 ]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

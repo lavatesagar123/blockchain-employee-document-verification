@@ -14,7 +14,6 @@ import {
   LogIn,
   AlertCircle,
   Building,
-  UserCheck,
   ServerOff
 } from 'lucide-react';
 import { API_BASE_URL } from '../services/apiClient';
@@ -266,86 +265,6 @@ export const LoginPage = () => {
                   </>
                 )}
               </button>
-
-              {/* Quick Role Fill for Testing / Evaluation */}
-              <div style={{ marginTop: '0.85rem', paddingTop: '0.75rem', borderTop: '1px solid #f1f5f9' }}>
-                <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'block', textAlign: 'center', marginBottom: '0.45rem' }}>
-                  Quick Portal Evaluation Access
-                </span>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.4rem' }}>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      setFormData({ email: 'admin', password: 'password', rememberMe: true });
-                      try {
-                        const loggedUser = await login('admin', 'password');
-                        addToast(`Logged in as Platform Admin (${loggedUser.name})`, 'success');
-                        navigate('/superadmin/dashboard');
-                      } catch {}
-                    }}
-                    className="btn btn-secondary btn-sm"
-                    style={{ fontSize: '0.74rem', padding: '0.4rem 0.35rem', justifyContent: 'center' }}
-                    title="Platform Admin (User ID: admin, Password: password)"
-                  >
-                    <ShieldCheck size={13} color="#059669" />
-                    <span>Admin</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      setFormData({ email: 'hr@trustdoc.com', password: 'password123', rememberMe: true });
-                      try {
-                        const loggedUser = await login('hr@trustdoc.com', 'password123');
-                        addToast(`Logged in as HR Administrator (${loggedUser.name})`, 'success');
-                        navigate('/hr/issue-document');
-                      } catch {}
-                    }}
-                    className="btn btn-secondary btn-sm"
-                    style={{ fontSize: '0.74rem', padding: '0.4rem 0.35rem', justifyContent: 'center' }}
-                  >
-                    <Building size={13} color="#059669" />
-                    <span>HR Portal</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      setFormData({ email: 'sagar.lavate@email.com', password: 'password123', rememberMe: true });
-                      try {
-                        const loggedUser = await login('sagar.lavate@email.com', 'password123');
-                        addToast(`Logged in as Employee (${loggedUser.name})`, 'success');
-                        navigate('/employee/documents');
-                      } catch {}
-                    }}
-                    className="btn btn-secondary btn-sm"
-                    style={{ fontSize: '0.74rem', padding: '0.4rem 0.35rem', justifyContent: 'center' }}
-                  >
-                    <UserCheck size={13} color="#0284c7" />
-                    <span>Employee</span>
-                  </button>
-                </div>
-
-                {/* Development Notice */}
-                <div
-                  style={{
-                    marginTop: '0.55rem',
-                    padding: '0.4rem 0.6rem',
-                    background: '#f8fafc',
-                    border: '1px solid #e2e8f0',
-                    borderRadius: '6px',
-                    fontSize: '0.69rem',
-                    color: '#64748b',
-                    textAlign: 'center',
-                    lineHeight: 1.35
-                  }}
-                >
-                  <span style={{ fontWeight: 600, color: '#334155' }}>Platform Admin Credentials:</span> User ID: <code style={{ color: '#0f172a' }}>admin</code> | Password: <code style={{ color: '#0f172a' }}>password</code>
-                  <div style={{ color: '#94a3b8', fontSize: '0.64rem', marginTop: '1px' }}>
-                    *Development credentials. In production, configure strong passwords in the authentication service.
-                  </div>
-                </div>
-              </div>
             </form>
 
             <div className="auth-footer-prompt">

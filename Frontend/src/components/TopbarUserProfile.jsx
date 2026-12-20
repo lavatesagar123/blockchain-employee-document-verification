@@ -1,11 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { resolveMediaUrl } from '../services/authService';
 import { useToast } from './Toast';
 import { getInitials } from '../utils/formatters';
 import {
   User,
-  Settings,
   LogOut,
   ChevronDown,
   ShieldCheck,
@@ -54,11 +54,12 @@ export const TopbarUserProfile = () => {
       : (user.role || 'User');
 
   const displayName = user.name || user.email?.split('@')[0] || 'User';
+  const avatarUrl = resolveMediaUrl(user.avatar);
 
   const getProfilePath = () => {
+    if (user.role === 'superadmin') return '/superadmin/profile';
     if (user.role === 'hr') return '/hr/profile';
-    if (user.role === 'employee') return '/employee/profile';
-    return '/superadmin/users';
+    return '/employee/profile';
   };
 
   const handleLogout = async () => {
@@ -78,8 +79,16 @@ export const TopbarUserProfile = () => {
         aria-haspopup="true"
         title={`${displayName} (${roleLabel}) - Click for options`}
       >
-        <div className="topbar-avatar" aria-label="User avatar">
-          {getInitials(displayName)}
+        <div className="topbar-avatar" aria-label="User avatar" style={{ overflow: 'hidden', padding: 0 }}>
+          {avatarUrl ? (
+            <img
+              src={avatarUrl}
+              alt={displayName}
+              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+            />
+          ) : (
+            getInitials(displayName)
+          )}
         </div>
         <div className="topbar-user-info">
           <span className="topbar-user-name">{displayName}</span>
@@ -94,8 +103,16 @@ export const TopbarUserProfile = () => {
       {dropdownOpen && (
         <div className="topbar-dropdown-menu animate-fade-in" role="menu">
           <div className="topbar-dropdown-header">
-            <div className="dropdown-user-avatar">
-              {getInitials(displayName)}
+            <div className="dropdown-user-avatar" style={{ overflow: 'hidden', padding: 0 }}>
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={displayName}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                />
+              ) : (
+                getInitials(displayName)
+              )}
             </div>
             <div className="dropdown-user-meta">
               <strong className="dropdown-user-name">{displayName}</strong>
@@ -124,16 +141,6 @@ export const TopbarUserProfile = () => {
             >
               <User size={15} />
               <span>Profile</span>
-            </Link>
-
-            <Link
-              to={getProfilePath()}
-              className="topbar-dropdown-item"
-              role="menuitem"
-              onClick={() => setDropdownOpen(false)}
-            >
-              <Settings size={15} />
-              <span>Account Settings</span>
             </Link>
           </div>
 

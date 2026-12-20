@@ -6,9 +6,17 @@
  * - GET  /api/auth/me/
  */
 
-import { apiClient, setStoredToken, clearStoredToken } from './apiClient';
+import { API_BASE_URL, apiClient, setStoredToken, clearStoredToken } from './apiClient';
 
 const REFRESH_TOKEN_KEY = 'verifychain_refresh_token';
+
+export const resolveMediaUrl = (url) => {
+  if (!url) return null;
+  if (/^https?:\/\//i.test(url) || url.startsWith('data:') || url.startsWith('blob:')) {
+    return url;
+  }
+  return `${API_BASE_URL}${url.startsWith('/') ? url : `/${url}`}`;
+};
 
 export const authService = {
   login: async ({ email, password }) => {
@@ -53,5 +61,23 @@ export const authService = {
 
   getMe: async () => {
     return await apiClient.get('/api/auth/me/');
+  },
+
+  uploadAvatar: async (file) => {
+    const formData = new FormData();
+    formData.append('avatar', file);
+    return await apiClient.post('/api/auth/avatar/', formData);
+  },
+
+  deleteAvatar: async () => {
+    return await apiClient.delete('/api/auth/avatar/');
+  },
+
+  getAdminProfile: async () => {
+    return await apiClient.get('/api/admin/profile/');
+  },
+
+  updateAdminProfile: async (payload) => {
+    return await apiClient.patch('/api/admin/profile/', payload);
   }
 };

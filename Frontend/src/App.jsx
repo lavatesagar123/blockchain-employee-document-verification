@@ -20,6 +20,7 @@ import { SuperAdminDashboard } from './pages/SuperAdminDashboard';
 import { CompanyManagementPage } from './pages/CompanyManagementPage';
 import { UserManagementPage } from './pages/UserManagementPage';
 import { ActivityLogPage } from './pages/ActivityLogPage';
+import { AdminProfilePage } from './pages/AdminProfilePage';
 
 // HR Pages (13 - 17)
 import { HRDashboard } from './pages/HRDashboard';
@@ -92,6 +93,14 @@ function App() {
                 element={
                   <ProtectedRoute allowedRoles={['superadmin']}>
                     <ActivityLogPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/superadmin/profile"
+                element={
+                  <ProtectedRoute allowedRoles={['superadmin']}>
+                    <AdminProfilePage />
                   </ProtectedRoute>
                 }
               />

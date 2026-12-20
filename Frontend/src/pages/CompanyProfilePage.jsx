@@ -8,6 +8,7 @@ import { LoadingState } from '../components/LoadingState';
 import { ErrorState } from '../components/ErrorState';
 import { Modal } from '../components/Modal';
 import { FormField } from '../components/FormField';
+import { AvatarUpload } from '../components/AvatarUpload';
 import {
   Building2,
   Mail,
@@ -135,6 +136,39 @@ export const CompanyProfilePage = () => {
         />
       ) : company ? (
         <div className="animate-fade-in">
+          {/* HR Personal Profile Card */}
+          <div className="profile-overview-card" style={{ marginBottom: '1.25rem' }}>
+            <div className="profile-main-info">
+              <AvatarUpload
+                name={hrProfile?.name || company.hr_name || company.hrName || user?.name || 'HR'}
+                avatarUrl={user?.avatar}
+                variant="hr"
+              />
+              <div className="profile-text">
+                <h2>{hrProfile?.name || company.hr_name || company.hrName || user?.name || 'HR Administrator'}</h2>
+                <p>
+                  {hrProfile?.designation || 'HR Administrator'} • {hrProfile?.email || user?.email || company.email}
+                </p>
+                <div style={{ marginTop: '0.45rem', display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <StatusBadge status="active" />
+                  <span className="badge badge-neutral">
+                    {company.name}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleOpenHrEdit}
+              disabled={loading || !company}
+              className="btn btn-secondary btn-sm"
+            >
+              <User size={14} />
+              <span>Edit HR Profile</span>
+            </button>
+          </div>
+
           {/* Overview Hero Card */}
           <div className="profile-overview-card">
             <div className="profile-main-info">
@@ -154,16 +188,6 @@ export const CompanyProfilePage = () => {
             </div>
 
             <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={handleOpenHrEdit}
-                disabled={loading || !company}
-                className="btn btn-secondary btn-sm"
-              >
-                <User size={14} />
-                <span>Edit HR Profile</span>
-              </button>
-
               <button
                 type="button"
                 onClick={handleOpenEdit}

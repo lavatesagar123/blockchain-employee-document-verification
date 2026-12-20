@@ -31,19 +31,28 @@ class AdminProfileView(APIView):
     permission_classes = [IsSuperAdmin]
 
     def get(self, request):
-        return Response(AdminProfileSerializer(request.user).data, status=status.HTTP_200_OK)
+        return Response(
+            AdminProfileSerializer(request.user, context={'request': request}).data,
+            status=status.HTTP_200_OK,
+        )
 
     def patch(self, request):
         serializer = AdminProfileUpdateSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         updated = AdminPanelService.update_admin_profile(request.user, serializer.validated_data, request=request)
-        return Response(AdminProfileSerializer(updated).data, status=status.HTTP_200_OK)
+        return Response(
+            AdminProfileSerializer(updated, context={'request': request}).data,
+            status=status.HTTP_200_OK,
+        )
 
     def put(self, request):
         serializer = AdminProfileUpdateSerializer(data=request.data, partial=False)
         serializer.is_valid(raise_exception=True)
         updated = AdminPanelService.update_admin_profile(request.user, serializer.validated_data, request=request)
-        return Response(AdminProfileSerializer(updated).data, status=status.HTTP_200_OK)
+        return Response(
+            AdminProfileSerializer(updated, context={'request': request}).data,
+            status=status.HTTP_200_OK,
+        )
 
 
 class AdminDashboardStatsView(APIView):

@@ -182,6 +182,17 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const updateUser = useCallback((patch) => {
+    setUser((prev) => {
+      if (!prev) return patch || null;
+      const next = typeof patch === 'function' ? patch(prev) : { ...prev, ...patch };
+      try {
+        localStorage.setItem('verifychain_auth_user', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, []);
+
   const value = {
     user,
     token,
@@ -190,7 +201,8 @@ export const AuthProvider = ({ children }) => {
     authError,
     login,
     logout,
-    checkSession
+    checkSession,
+    updateUser
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
