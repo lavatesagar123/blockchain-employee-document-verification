@@ -16,10 +16,9 @@
 8. [Frontend Setup (React + Vite)](#8-frontend-setup-react--vite)
 9. [Running the Complete Project](#9-running-the-complete-project)
 10. [How to View Blockchain Data](#10-how-to-view-blockchain-data)
-11. [REST API Reference](#11-rest-api-reference)
-12. [Verification Statuses Explained](#12-verification-statuses-explained)
-13. [Running Automated Tests](#13-running-automated-tests)
-14. [Troubleshooting](#14-troubleshooting)
+11. [Verification Statuses Explained](#11-verification-statuses-explained)
+12. [Running Automated Tests](#12-running-automated-tests)
+13. [Troubleshooting](#13-troubleshooting)
 
 ---
 
@@ -339,98 +338,14 @@ FROM trustdoc_db.blockchain_contract_deployments;
 - **Employee Portal (`/employee/documents/:id`)**: Shows Verification ID, Transaction Hash, SHA-256 hash, and QR code.
 - **Public Verification Portal (`/verify`)**: Enter a Verification ID (or scan QR) and optionally upload a PDF to verify authenticity live against the smart contract.
 
-### C. Via REST API
-
-```bash
-# Blockchain connection & active contract status
-curl http://localhost:8000/api/blockchain/status/
-
-# Live smart contract proof for a document
-curl http://localhost:8000/api/blockchain/documents/<VERIFICATION_ID>/proof/
-
-# QR Code PNG image
-http://localhost:8000/api/blockchain/documents/<VERIFICATION_ID>/qr/
-```
-
-### D. In Ganache Terminal / Block Explorer
+### C. In Ganache Terminal / Block Explorer
 
 - **Local Ganache**: Watch the Ganache terminal for `eth_sendRawTransaction`, transaction hash, gas usage, and block number whenever a document is issued, reissued, or revoked.
 - **Polygon Amoy**: Paste the `transaction_hash` or `contract_address` into [https://amoy.polygonscan.com/](https://amoy.polygonscan.com/).
 
 ---
 
-## 11. REST API Reference
-
-### Authentication (`/api/auth/`)
-| Method | Endpoint | Access | Description |
-|---|---|---|---|
-| `POST` | `/api/auth/login/` | Public | Login via email, username, or `employee_id`; returns JWT tokens + user payload |
-| `POST` | `/api/auth/logout/` | Authenticated | Blacklists refresh token (`204 No Content`) |
-| `POST` | `/api/auth/refresh/` | Public | Refreshes JWT access token |
-| `GET` | `/api/auth/me/` | Authenticated | Returns current user and role profile |
-
-### Employee (`/api/employees/` & `/api/employee/documents/`)
-| Method | Endpoint | Access | Description |
-|---|---|---|---|
-| `POST` | `/api/employees/register/` | Public | Self-registers employee account + profile |
-| `GET` / `PATCH` / `PUT` | `/api/employees/me/` | Employee | View or update own employee profile |
-| `GET` | `/api/employee/documents/` | Employee | List own issued documents (`?type=`, `?status=`, `?search=`) |
-| `GET` | `/api/employee/documents/{id}/` | Owner / HR / Admin | View document details |
-| `GET` | `/api/employee/documents/{id}/download/` | Owner / HR / Admin | Secure PDF download |
-
-### Documents, HR & Companies (`/api/documents/`, `/api/hr/`, `/api/companies/`)
-| Method | Endpoint | Access | Description |
-|---|---|---|---|
-| `GET` / `POST` | `/api/documents/` | Approved HR | List company documents or issue new Offer/LOI/Experience/Relieving letter |
-| `GET` | `/api/documents/{id}/` | Owner / HR / Admin | View document metadata |
-| `GET` | `/api/documents/{id}/download/` | Owner / HR / Admin | Download stored or dynamically generated QR PDF |
-| `POST` | `/api/documents/{id}/revoke/` | Approved Issuing HR | Revoke an issued document with reason |
-| `POST` | `/api/companies/register/` | Public | Register a new company + primary HR admin (`pending`) |
-| `GET` | `/api/companies/status/?query=` | Public | Check company registration status |
-| `GET` / `PATCH` | `/api/companies/me/` | HR | View or update company profile |
-| `GET` / `PATCH` | `/api/hr/profile/` | HR | View or update HR personal profile |
-| `GET` | `/api/hr/dashboard/stats/` | HR | Real DB HR dashboard metrics |
-| `GET` / `POST` | `/api/hr/employees/` | Approved HR | Directory, search, filter & onboard employees |
-| `GET` / `PATCH` / `DELETE` | `/api/hr/employees/{id}/` | Approved HR | Inspect, update, or suspend employee |
-
-### Super Admin (`/api/admin/`)
-| Method | Endpoint | Access | Description |
-|---|---|---|---|
-| `GET` / `PATCH` | `/api/admin/profile/` | Super Admin | View/update admin profile |
-| `GET` | `/api/admin/companies/stats/` | Super Admin | Platform KPIs |
-| `GET` | `/api/admin/companies/` | Super Admin | Paginated company list (`?status=`, `?search=`) |
-| `GET` | `/api/admin/companies/{id}/` | Super Admin | Company details & verification docs |
-| `GET` | `/api/admin/companies/{id}/documents/{doc_key}/download/` | Super Admin | Download company verification file |
-| `POST` | `/api/admin/companies/{id}/approve/` | Super Admin | Approve company |
-| `POST` | `/api/admin/companies/{id}/reject/` | Super Admin | Reject company (`remarks` required) |
-| `POST` | `/api/admin/companies/{id}/suspend/` | Super Admin | Suspend company |
-| `POST` | `/api/admin/companies/{id}/reactivate/` | Super Admin | Reactivate company |
-| `GET` | `/api/admin/users/` | Super Admin | Paginated user directory (`?role=`, `?status=`, `?search=`) |
-| `GET` / `PATCH` | `/api/admin/users/{id}/` | Super Admin | View/update user |
-| `POST` | `/api/admin/users/{id}/status/` | Super Admin | Activate/suspend user |
-| `GET` | `/api/admin/documents/` | Super Admin | All issued documents across companies |
-| `GET` | `/api/admin/documents/{id}/` | Super Admin | Document details & audit logs |
-| `POST` | `/api/admin/documents/{id}/verify/` | Super Admin | Verify SHA-256 integrity |
-| `POST` | `/api/admin/documents/{id}/revoke/` | Super Admin | Revoke document with reason |
-| `GET` | `/api/admin/activity-logs/` | Super Admin | Paginated system activity logs |
-
-### Verification, Blockchain, Dashboards & Audit Logs
-| Method | Endpoint | Access | Description |
-|---|---|---|---|
-| `GET` | `/api/verification/{verification_id}/` | Public | Verify by `verification_id` or `reference_number` |
-| `POST` | `/api/verification/verify/` | Public | Verify `verification_id` against uploaded PDF via SHA-256 |
-| `GET` | `/api/blockchain/status/` | Public | EVM network, chain ID, block height & contract address |
-| `GET` | `/api/blockchain/transactions/` | Super Admin | Paginated EVM transaction history |
-| `POST` | `/api/blockchain/companies/{id}/authorize/` | Super Admin | Authorize company on `DocumentRegistry.sol` |
-| `POST` | `/api/blockchain/documents/{id}/reissue/` | Approved HR | Reissue corrected version on-chain (`SUPERSEDED` old version) |
-| `GET` | `/api/blockchain/documents/{id}/qr/` | Public | PNG QR code linking to `/verify?id=...` |
-| `GET` | `/api/blockchain/documents/{id}/proof/` | Public | Live smart contract proof |
-| `GET` | `/api/dashboard/admin/` \| `/hr/` \| `/employee/` | Role-scoped | Unified dashboard KPIs |
-| `GET` | `/api/audit-logs/` | Super Admin | Paginated audit logs |
-
----
-
-## 12. Verification Statuses Explained
+## 11. Verification Statuses Explained
 
 | Status | Condition | Meaning |
 |---|---|---|
@@ -444,7 +359,7 @@ http://localhost:8000/api/blockchain/documents/<VERIFICATION_ID>/qr/
 
 ---
 
-## 13. Running Automated Tests
+## 12. Running Automated Tests
 
 With MySQL running:
 ```powershell
@@ -462,7 +377,7 @@ python manage.py test -v 2
 
 ---
 
-## 14. Troubleshooting
+## 13. Troubleshooting
 
 - **MySQL connection refused on `3306`**: This environment's `MySQL80` service listens on port `3307`. Ensure `DB_PORT=3307` in `backend/.env` and MySQL Workbench.
 - **Ganache restarted**: Local Ganache chains are in-memory by default. Re-run `python manage.py deploy_contract --network ganache-local` and update `BLOCKCHAIN_CONTRACT_ADDRESS` in `backend/.env`.
