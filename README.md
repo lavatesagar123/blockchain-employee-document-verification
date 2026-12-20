@@ -1,280 +1,297 @@
 # TrustDoc — Blockchain Employee Document Verification System
 
-> **Verifiable, Tamper-Proof Employment Credentials using Django REST Framework, React (Vite), MySQL 8.0, and Ethereum/Polygon EVM Smart Contracts.**
+> **Verifiable, tamper-proof employment credentials built with Django REST Framework, React (Vite), MySQL 8.0, and Ethereum/Polygon EVM smart contracts (`DocumentRegistry.sol`).**
 
 ---
 
 ## Table of Contents
-1. [Overview & Hybrid Architecture](#1-overview--hybrid-architecture)
-2. [Prerequisites](#2-prerequisites)
-3. [MySQL Workbench & Database Setup](#3-mysql-workbench--database-setup)
-4. [Backend Setup (Django REST Framework)](#4-backend-setup-django-rest-framework)
-5. [Blockchain Setup & Smart Contract Deployment](#5-blockchain-setup--smart-contract-deployment)
-6. [Frontend Setup (React + Vite)](#6-frontend-setup-react--vite)
-7. [Step-by-Step Running Guide](#7-step-by-step-running-guide)
-8. [How to See Blockchain Data When a Certificate is Created](#8-how-to-see-blockchain-data-when-a-certificate-is-created)
-   - [Method 1: Inside MySQL Workbench](#method-1-inside-mysql-workbench)
-   - [Method 2: In the React User Interface](#method-2-in-the-react-user-interface)
-   - [Method 3: Via REST API Endpoints](#method-3-via-rest-api-endpoints)
-   - [Method 4: In the Local Ganache Terminal or Public Testnet Explorer](#method-4-in-the-local-ganache-terminal-or-public-testnet-explorer)
-9. [Verification Statuses Explained](#9-verification-statuses-explained)
-10. [Troubleshooting & FAQs](#10-troubleshooting--faqs)
+
+1. [Project Overview & Hybrid Architecture](#1-project-overview--hybrid-architecture)
+2. [Directory Structure](#2-directory-structure)
+3. [Key Features & Roles](#3-key-features--roles)
+4. [Prerequisites](#4-prerequisites)
+5. [MySQL Workbench & Database Setup](#5-mysql-workbench--database-setup)
+6. [Backend Setup (Django REST Framework)](#6-backend-setup-django-rest-framework)
+7. [Blockchain Setup & Smart Contract Deployment](#7-blockchain-setup--smart-contract-deployment)
+8. [Frontend Setup (React + Vite)](#8-frontend-setup-react--vite)
+9. [Running the Complete Project](#9-running-the-complete-project)
+10. [How to View Blockchain Data](#10-how-to-view-blockchain-data)
+11. [REST API Reference](#11-rest-api-reference)
+12. [Verification Statuses Explained](#12-verification-statuses-explained)
+13. [Running Automated Tests](#13-running-automated-tests)
+14. [Troubleshooting](#14-troubleshooting)
 
 ---
 
-## 1. Overview & Hybrid Architecture
+## 1. Project Overview & Hybrid Architecture
 
-TrustDoc uses a secure **Hybrid Architecture: MySQL + Secure Storage + Blockchain**:
+TrustDoc prevents fake or altered employment documents (Offer Letters, Letters of Intent, Experience Letters, and Relieving Letters) using a **hybrid architecture: MySQL + Secure File Storage + Blockchain**:
 
-* **MySQL Database**: Stores organization, employee, document metadata, audit history, and on-chain transaction records.
-* **Secure File Storage**: Stores original multi-page PDF documents generated dynamically with embedded QR codes.
-* **Blockchain Ledger (`DocumentRegistry.sol`)**: Stores **strictly non-PII cryptographic proofs** (`SHA-256` document hash, company authorization ref, document type, version, timestamp, and status). **Personal details and full PDFs are never placed on-chain.**
-* **Django REST Framework API**: Coordinates authentication, role-based authorization, PDF generation, cryptographic hashing, Web3 transaction signing, and verification.
-* **React Frontend**: Clean, responsive portals for Platform Super Admins, Approved HR Managers, Employees, and Public Verifiers.
+- **MySQL 8.0**: Stores users, companies, employee profiles, document metadata, audit logs, and blockchain transaction receipts.
+- **Secure File Storage**: Stores generated multi-page PDF documents with embedded QR verification codes.
+- **Blockchain (`DocumentRegistry.sol`)**: Stores **only non-PII cryptographic proofs** (`SHA-256` PDF hash, issuer wallet/company reference, document type, version, timestamp, and status). Full PDFs and employee personal details are never written on-chain.
+- **Django REST Framework**: Handles JWT authentication, RBAC permissions, PDF generation, SHA-256 hashing, Web3 transaction signing, and external verification.
+- **React (Vite)**: Provides separate portals for **Super Admin**, **HR Administrator**, **Employee**, and **Public Verification**.
+
+### Document Lifecycle
+
+```text
+Company Registration -> Super Admin Approval & Blockchain Authorization
+-> HR Document Creation -> Dynamic Multi-Page PDF + QR Code Generation
+-> SHA-256 Hash Calculation -> Smart Contract Registration (DocumentRegistry.sol)
+-> Transaction Confirmation Saved in MySQL -> External Public Verification
+```
+
+### Reissue & Immutability
+
+When an HR manager corrects an already-issued document:
+- A new PDF and SHA-256 hash are generated.
+- The corrected document is registered on-chain as a **new version**.
+- Previous blockchain proofs are preserved and marked `SUPERSEDED` (never overwritten).
 
 ---
 
-## 2. Prerequisites
+## 2. Directory Structure
 
-Ensure the following tools are installed on your machine:
+```text
+blockchain emp system/
+├── README.md
+├── Frontend/                  # React + Vite application
+│   ├── src/
+│   │   ├── components/
+│   │   ├── pages/
+│   │   └── services/
+│   ├── .env.example
+│   └── package.json
+└── backend/                   # Unified Django REST Framework API
+    ├── manage.py
+    ├── requirements.txt
+    ├── .env.example
+    ├── config/
+    │   ├── settings.py        # Environment-driven Django, DRF, JWT, CORS & MySQL config
+    │   ├── urls.py            # Root API routing
+    │   └── wsgi.py
+    └── apps/
+        ├── common/            # Shared base models, RBAC permissions, pagination, exceptions & utils
+        ├── accounts/          # Custom User model, JWT auth, AuthService, management commands
+        ├── companies/         # Company registration, status check, profile & document moderation
+        ├── employees/         # Company & EmployeeProfile models, registration & profile APIs
+        ├── documents/         # IssuedDocument, audit logs, issuance, revocation & QR PDFs
+        ├── verification/      # Public & admin SHA-256 verification service and endpoints
+        ├── blockchain/        # DocumentRegistry.sol, Web3.py signing, hashing & QR services
+        ├── audit_logs/        # Shared AuditLogService & ActivityLog query endpoints
+        ├── dashboard/         # Unified KPI endpoints for Admin, HR & Employee
+        ├── hr/                # HRProfile, HR workspace profile & employee directory
+        ├── admin_panel/       # Super Admin profile, user lifecycle & oversight APIs
+        └── superadmin/        # ActivityLog model/migrations + backward-compatible re-exports
+```
 
-| Tool | Recommended Version | Check Command |
+---
+
+## 3. Key Features & Roles
+
+| Role | Capabilities |
+|---|---|
+| **Super Admin** | Approve/reject/suspend/reactivate companies, inspect uploaded company verification docs, authorize companies on blockchain, manage HR/employee accounts, verify/revoke any document, view audit logs & blockchain transactions. |
+| **HR Administrator** | Manage HR & company profile, register/search/filter employees, issue Offer Letters / LOIs / Experience Letters / Relieving Letters with custom descriptions & dynamic multi-page QR PDFs, reissue corrected versions, revoke documents, view dashboard stats. |
+| **Employee** | Authenticate via Email, Username, or Employee ID; view & update profile; browse issued documents with verification details; securely download PDFs. |
+| **Public Verifier** | Open `/verify`, enter Verification ID or scan QR code, optionally upload a PDF for SHA-256 integrity comparison against live smart contract proof. |
+
+---
+
+## 4. Prerequisites
+
+| Tool | Recommended Version | Verification Command |
 |---|---|---|
-| **Python** | 3.10+ (tested on Python 3.11.9) | `python --version` |
-| **Node.js & npm** | Node 18+ (tested on v22) | `node -v` & `npm -v` |
+| **Python** | 3.10+ (tested on 3.11.9) | `python --version` |
+| **Node.js & npm** | Node 18+ (tested on v22) | `node -v` / `npm -v` |
 | **MySQL Server** | MySQL 8.0+ | `Get-Service -Name "*mysql*"` |
-| **MySQL Workbench** | 8.0+ | Available in Windows Start Menu |
+| **MySQL Workbench** | 8.0+ | Windows Start Menu |
 
 ---
 
-## 3. MySQL Workbench & Database Setup
+## 5. MySQL Workbench & Database Setup
 
-### Database Connection Parameters
-Your local MySQL Server service (`MySQL80`) is installed and configured with:
+### Connection Parameters
 
-* **Hostname / IP**: `127.0.0.1` (or `localhost`)
-* **Port**: `3307` *(Important: Your local MySQL 8.0 instance listens on port `3307`)*
-* **Username**: `root`
-* **Password**: `root@123`
-* **Default Database**: `trustdoc_db`
+| Setting | Value |
+|---|---|
+| **Hostname** | `127.0.0.1` |
+| **Port** | `3307` *(local MySQL80 port in this environment; use `3306` if your MySQL runs on the default port)* |
+| **Username** | `root` |
+| **Password** | Your MySQL `root` password (configured in `backend/.env`) |
+| **Database** | `trustdoc_db` |
 
-### Connecting in MySQL Workbench (Step-by-Step)
+### Connect in MySQL Workbench
+
 1. Open **MySQL Workbench**.
-2. On the home screen, click the **`+`** icon next to **MySQL Connections**.
-3. Fill in the connection settings:
-   * **Connection Name**: `TrustDoc MySQL (Local)`
-   * **Connection Method**: `Standard (TCP/IP)`
-   * **Hostname**: `127.0.0.1`
-   * **Port**: `3307`
-   * **Username**: `root`
-4. Click **Store in Vault...** next to Password, enter `root@123`, and click **OK**.
-5. Click **Test Connection**. You will see:
-   > *Successfully made the MySQL connection*
-6. Click **OK** to save the connection and click on it to open the SQL Editor.
+2. Click **`+`** next to **MySQL Connections**.
+3. Enter:
+   - **Connection Name**: `TrustDoc MySQL`
+   - **Connection Method**: `Standard (TCP/IP)`
+   - **Hostname**: `127.0.0.1`
+   - **Port**: `3307`
+   - **Username**: `root`
+4. Click **Store in Vault...** and enter your MySQL password.
+5. Click **Test Connection** -> **OK**.
+6. Open the connection and run:
+   ```sql
+   CREATE DATABASE IF NOT EXISTS trustdoc_db
+   CHARACTER SET utf8mb4
+   COLLATE utf8mb4_unicode_ci;
 
-### Initializing the Database in MySQL Workbench
-In the SQL query tab, execute:
-
-```sql
--- Create database with UTF-8 character encoding
-CREATE DATABASE IF NOT EXISTS trustdoc_db 
-CHARACTER SET utf8mb4 
-COLLATE utf8mb4_unicode_ci;
-
--- Confirm database creation
-USE trustdoc_db;
-SHOW TABLES;
-```
-
----
-
-## 4. Backend Setup (Django REST Framework)
-
-### 1. Open Terminal & Navigate to `backend/`
-Open PowerShell or Command Prompt:
-
-```powershell
-cd "d:\blockchain emp system\backend"
-```
-
-### 2. Install Python Dependencies
-Install required packages (Django, DRF, Web3.py, Py-Solc-X, ReportLab, QRCode, PyMySQL, etc.):
-
-```powershell
-pip install -r requirements.txt
-```
-
-### 3. Configure `.env` File
-The file `backend/.env` is already configured for you:
-
-```env
-# Django Core Configuration
-DJANGO_SECRET_KEY=trustdoc-blockchain-secure-secret-key-2026-prod
-DJANGO_DEBUG=True
-DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1
-
-# MySQL Database Configuration
-DB_ENGINE=django.db.backends.mysql
-DB_NAME=trustdoc_db
-DB_USER=root
-DB_PASSWORD=root@123
-DB_HOST=127.0.0.1
-DB_PORT=3307
-
-# Frontend URL
-CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
-FRONTEND_BASE_URL=http://localhost:5173
-
-# Platform Admin Credentials
-ADMIN_USERNAME=admin
-ADMIN_EMAIL=admin@trustdoc.local
-ADMIN_PASSWORD=AdminSecurePassword123
-
-# Blockchain / Web3 Settings
-BLOCKCHAIN_ENABLED=True
-BLOCKCHAIN_NETWORK=ganache-local
-BLOCKCHAIN_CHAIN_ID=1337
-BLOCKCHAIN_RPC_URL=http://127.0.0.1:8545
-BLOCKCHAIN_PRIVATE_KEY=
-BLOCKCHAIN_CONTRACT_ADDRESS=
-BLOCKCHAIN_TX_TIMEOUT=120
-```
-
-### 4. Run Django Migrations
-Create all necessary tables in MySQL (`users`, `companies`, `employee_profiles`, `issued_documents`, `blockchain_transactions`, etc.):
-
-```powershell
-python manage.py migrate
-```
-
-### 5. Seed the Platform Super Admin
-Run the automated command to seed/verify the `admin` account:
-
-```powershell
-python manage.py ensure_admin
-```
-*(Default Super Admin: Username `admin` | Password `AdminSecurePassword123`)*
-
----
-
-## 5. Blockchain Setup & Smart Contract Deployment
-
-TrustDoc supports both **Local Development EVM (Ganache)** and **Public EVM Testnets (Polygon Amoy)**.
-
-### Option A: Local EVM Blockchain (Fast & Recommended for Development)
-
-1. Open a **new, dedicated PowerShell terminal** and start a local Ganache EVM node:
-   ```powershell
-   npx ganache --port 8545 --chain.chainId 1337
+   USE trustdoc_db;
+   SHOW TABLES;
    ```
-2. Ganache will print **10 Available Accounts and Private Keys**.
-3. Copy the **Private Key (0)** (the first private key, e.g., `0x4f3edf983ac636a65a842ce7c78d9aa706d3b113bce9c46f30d7d21715b23b1d`).
-4. Paste it into `backend/.env`:
+
+---
+
+## 6. Backend Setup (Django REST Framework)
+
+1. Navigate to `backend/`:
+   ```powershell
+   cd "d:\blockchain emp system\backend"
+   ```
+
+2. (Optional) Create and activate a virtual environment:
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   ```
+
+3. Install Python dependencies:
+   ```powershell
+   pip install -r requirements.txt
+   ```
+
+4. Configure `backend/.env` (copy from `backend/.env.example` if creating fresh):
    ```env
+   DJANGO_SECRET_KEY=<your-strong-secret-key>
+   DJANGO_DEBUG=True
+   DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1
+
+   DB_ENGINE=django.db.backends.mysql
+   DB_NAME=trustdoc_db
+   DB_USER=root
+   DB_PASSWORD=<your-mysql-password>
+   DB_HOST=127.0.0.1
+   DB_PORT=3307
+
+   CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+   FRONTEND_BASE_URL=http://localhost:5173
+
+   ADMIN_USERNAME=admin
+   ADMIN_EMAIL=admin@trustdoc.local
+   ADMIN_PASSWORD=<your-admin-password>
+
    BLOCKCHAIN_ENABLED=True
    BLOCKCHAIN_NETWORK=ganache-local
    BLOCKCHAIN_CHAIN_ID=1337
    BLOCKCHAIN_RPC_URL=http://127.0.0.1:8545
-   BLOCKCHAIN_PRIVATE_KEY=0xYOUR_COPIED_PRIVATE_KEY
-   ```
-5. In your backend terminal, compile and deploy `DocumentRegistry.sol`:
-   ```powershell
-   python manage.py deploy_contract --network ganache-local
-   ```
-6. The command will output:
-   ```text
-   Deployed DocumentRegistry on ganache-local (chain_id=1337)
-     Contract Address: 0x1234567890abcdef...
-     Deploy Tx Hash  : 0xabcdef123456...
-     Block Number    : 1
-     Deployer        : 0x987654...
-   ```
-7. Copy the printed `Contract Address` into `backend/.env`:
-   ```env
-   BLOCKCHAIN_CONTRACT_ADDRESS=0x1234567890abcdef...
+   BLOCKCHAIN_PRIVATE_KEY=<your-ganache-or-testnet-private-key>
+   BLOCKCHAIN_CONTRACT_ADDRESS=<deployed-contract-address>
+   BLOCKCHAIN_TX_TIMEOUT=120
    ```
 
-### Option B: Polygon Amoy Testnet (Public Testnet)
-1. Get free testnet MATIC from the Polygon Faucet: [https://faucet.polygon.technology/](https://faucet.polygon.technology/)
+5. Run database migrations:
+   ```powershell
+   python manage.py migrate
+   ```
+
+6. Provision accounts (no credentials are hardcoded in code):
+   - **Super Admin** (reads `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` from `.env`):
+     ```powershell
+     python manage.py ensure_admin
+     ```
+   - **HR & Employee accounts** (accepts CLI flags or env vars; generates random secure passwords if omitted):
+     ```powershell
+     python manage.py seed_demo_accounts --hr-email="hr@trustdoc.local" --emp-email="emp@trustdoc.local"
+     ```
+
+---
+
+## 7. Blockchain Setup & Smart Contract Deployment
+
+> **Security Rule**: Never place blockchain private keys in React frontend code. Keep keys and RPC URLs strictly in `backend/.env`.
+
+### Option A: Local Development Blockchain (Ganache)
+
+1. Start Ganache in a dedicated terminal:
+   ```powershell
+   npx ganache --port 8545 --chain.chainId 1337
+   ```
+2. Copy **Private Key (0)** printed by Ganache into `BLOCKCHAIN_PRIVATE_KEY` in `backend/.env`.
+3. In the backend terminal, compile and deploy `DocumentRegistry.sol`:
+   ```powershell
+   cd "d:\blockchain emp system\backend"
+   python manage.py deploy_contract --network ganache-local
+   ```
+4. Copy the printed `Contract Address` into `BLOCKCHAIN_CONTRACT_ADDRESS` in `backend/.env`.
+
+### Option B: Polygon Amoy Public Testnet
+
+1. Fund a testnet wallet via [https://faucet.polygon.technology/](https://faucet.polygon.technology/).
 2. Update `backend/.env`:
    ```env
    BLOCKCHAIN_ENABLED=True
    BLOCKCHAIN_NETWORK=polygon-amoy
    BLOCKCHAIN_CHAIN_ID=80002
    BLOCKCHAIN_RPC_URL=https://rpc-amoy.polygon.technology/
-   BLOCKCHAIN_PRIVATE_KEY=0xYOUR_METAMASK_OR_TESTNET_PRIVATE_KEY
+   BLOCKCHAIN_PRIVATE_KEY=<your-testnet-private-key>
    ```
 3. Deploy the contract:
    ```powershell
    python manage.py deploy_contract --network polygon-amoy
    ```
-4. Copy the resulting `Contract Address` into `BLOCKCHAIN_CONTRACT_ADDRESS`.
+4. Set `BLOCKCHAIN_CONTRACT_ADDRESS` in `backend/.env` to the deployed address.
 
 ---
 
-## 6. Frontend Setup (React + Vite)
+## 8. Frontend Setup (React + Vite)
 
-1. Open a new terminal and navigate to `Frontend/`:
+1. Navigate to `Frontend/`:
    ```powershell
    cd "d:\blockchain emp system\Frontend"
    ```
-2. Install Node dependencies:
+
+2. Install dependencies:
    ```powershell
    npm install
    ```
-3. Start the Vite development server:
+
+3. (Optional) Configure `Frontend/.env` from `Frontend/.env.example` if overriding the API base URL.
+
+4. Start the development server:
    ```powershell
    npm run dev
    ```
-4. The React application will be live at:
-   👉 **[http://localhost:5173](http://localhost:5173)**
+
+5. Build for production:
+   ```powershell
+   npm run build
+   ```
 
 ---
 
-## 7. Step-by-Step Running Guide
+## 9. Running the Complete Project
 
-To run the complete system, keep 3 terminals running:
+Keep **3 terminals** open:
 
-### Terminal 1: Local Blockchain (Ganache)
-```powershell
-npx ganache --port 8545 --chain.chainId 1337
-```
-
-### Terminal 2: Django REST Framework Backend
-```powershell
-cd "d:\blockchain emp system\backend"
-python manage.py runserver 0.0.0.0:8000
-```
-Backend API will be running at 👉 **[http://localhost:8000](http://localhost:8000)**
-
-### Terminal 3: React Frontend
-```powershell
-cd "d:\blockchain emp system\Frontend"
-npm run dev
-```
-Frontend will be running at 👉 **[http://localhost:5173](http://localhost:5173)**
+| Terminal | Command | URL |
+|---|---|---|
+| **1. Blockchain (Ganache)** | `npx ganache --port 8545 --chain.chainId 1337` | `http://127.0.0.1:8545` |
+| **2. Backend (Django)** | `cd "d:\blockchain emp system\backend"; python manage.py runserver 0.0.0.0:8000` | `http://127.0.0.1:8000/api/` |
+| **3. Frontend (Vite)** | `cd "d:\blockchain emp system\Frontend"; npm run dev` | `http://localhost:5173` |
 
 ---
 
-## 8. How to See Blockchain Data When a Certificate is Created
+## 10. How to View Blockchain Data
 
-When an HR administrator creates an Offer Letter, LOI, Experience Letter, or Relieving Letter:
-1. **PDF Generation**: The backend generates a multi-page PDF certificate with an embedded verification QR code.
-2. **Cryptographic Fingerprint**: The backend calculates the exact `SHA-256` hash of the generated PDF bytes.
-3. **Smart Contract Registration**: The backend signs an EVM transaction calling `DocumentRegistry.registerDocument()`.
-4. **On-Chain Confirmation**: Once the transaction is mined into a block, the transaction hash, block number, and contract address are anchored into the database.
+### A. In MySQL Workbench
 
-Here are the 4 ways you can inspect this blockchain data:
-
----
-
-### Method 1: Inside MySQL Workbench
-
-Open **MySQL Workbench**, open the `trustdoc_db` schema, and run these queries:
-
-#### 1. Inspect Issued Documents and their Blockchain Anchors:
 ```sql
-SELECT 
+-- Issued documents and their blockchain anchors
+SELECT
     verification_id,
     recipient_name,
     document_type,
@@ -288,16 +305,9 @@ SELECT
     blockchain_registered_at
 FROM trustdoc_db.issued_documents
 ORDER BY created_at DESC;
-```
-* **`file_hash`**: The exact 64-character SHA-256 fingerprint of the PDF.
-* **`transaction_hash`**: The real Ethereum/Polygon transaction hash (starts with `0x`).
-* **`block_number`**: The exact block number where this credential was mined.
-* **`contract_address`**: The `DocumentRegistry.sol` contract holding the proof.
-* **`blockchain_status`**: Shows `confirmed` once the transaction receipt is validated.
 
-#### 2. Inspect the Real-Time Blockchain Transactions Ledger:
-```sql
-SELECT 
+-- All submitted blockchain transactions
+SELECT
     id,
     action,
     status,
@@ -309,12 +319,9 @@ SELECT
     created_at
 FROM trustdoc_db.blockchain_transactions
 ORDER BY id DESC;
-```
-* Shows the audit trail of every `deploy`, `authorize_company`, `register_document`, `reissue_document`, or `revoke_document` transaction, including gas used and block confirmations.
 
-#### 3. Inspect Active Smart Contract Deployment:
-```sql
-SELECT 
+-- Active smart contract deployment
+SELECT
     contract_name,
     network,
     chain_id,
@@ -326,138 +333,138 @@ SELECT
 FROM trustdoc_db.blockchain_contract_deployments;
 ```
 
----
+### B. In the React UI
 
-### Method 2: In the React User Interface
+- **HR Portal (`/hr/documents`)**: Lists issued documents with Verification ID, blockchain status badge, and transaction proof footer.
+- **Employee Portal (`/employee/documents/:id`)**: Shows Verification ID, Transaction Hash, SHA-256 hash, and QR code.
+- **Public Verification Portal (`/verify`)**: Enter a Verification ID (or scan QR) and optionally upload a PDF to verify authenticity live against the smart contract.
 
-1. **HR Portal — Issued Documents Ledger (`/hr/documents`)**:
-   * Navigate to the HR dashboard and open **Issued Documents**.
-   * You will see the document's **Verification ID** (`VC-2026-XXXXXX`), recipient name, document type, and **Verified on Blockchain** status badge.
-   * Click **View** to inspect the full certificate.
-   * At the bottom of the certificate is the **Blockchain Verification Metadata Box** displaying the `Verification ID`, `Transaction Hash`, `File SHA-256`, and online verification URL.
+### C. Via REST API
 
-2. **Employee Portal — Document Details (`/employee/documents/:id`)**:
-   * Log in as the recipient employee.
-   * Click **View Document**.
-   * The sidebar and certificate footer present the tamper-proof ledger metadata:
-     * Verification ID
-     * Transaction Hash (`0x...`)
-     * SHA-256 Document Hash
-     * QR Code linked to the verification ledger
-
-3. **Public Verification Page (`/verify?id=...`)**:
-   * Open [http://localhost:5173/verify](http://localhost:5173/verify).
-   * Enter the **Verification ID** (e.g., `VC-2026-XXXXXX`) or scan the QR code with any phone camera.
-   * **Optional File Integrity Check**: Upload the employee's received PDF. The browser and backend will compute the SHA-256 checksum and verify it against the smart contract.
-   * The portal queries the smart contract in real-time and displays:
-     * **Verification Status**: `VERIFIED`
-     * **Cryptographic Proof Metadata**:
-       * `blockchainHash`: Registered on-chain hash
-       * `checkedPdfHash`: Computed hash of uploaded file (`MATCH`)
-       * `issuerAuthorization`: `Valid`
-       * `onChainStatus`: `ACTIVE`
-       * `txHash`: Transaction hash and block number
-       * `contract`: Deployed contract address and network
-
----
-
-### Method 3: Via REST API Endpoints
-
-You can inspect the live smart contract state directly using `curl` or your browser:
-
-#### 1. Live Smart Contract Proof for a Document:
 ```bash
-curl http://localhost:8000/api/blockchain/documents/<VERIFICATION_ID>/proof/
-```
-**Example Response from Smart Contract:**
-```json
-{
-  "verification_id": "VC-2026-A1B2C3",
-  "verification_status": "VERIFIED",
-  "is_authentic": true,
-  "blockchain_verified": true,
-  "hash_matches": true,
-  "issuer_authorized": true,
-  "onchain_status": "ACTIVE",
-  "original_blockchain_hash": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
-  "transaction_hash": "0x5c8b2b7f2cf03cae5fdb7496f8efff494a6cdd0697d2a46e058fa867716c484b",
-  "block_number": 12,
-  "contract_address": "0xeC1e0B1464C9550193dCB2BF6aa55688D9f53357",
-  "blockchain_network": "ganache-local"
-}
-```
+# Blockchain connection & active contract status
+curl http://localhost:8000/api/blockchain/status/
 
-#### 2. QR Code Image Endpoint:
-```text
+# Live smart contract proof for a document
+curl http://localhost:8000/api/blockchain/documents/<VERIFICATION_ID>/proof/
+
+# QR Code PNG image
 http://localhost:8000/api/blockchain/documents/<VERIFICATION_ID>/qr/
 ```
-Returns a high-resolution PNG QR code pointing directly to the public verification portal.
 
-#### 3. Blockchain Diagnostic Status:
-```bash
-curl http://localhost:8000/api/blockchain/status/
-```
-Shows connection status, block height, active contract address, and network name.
+### D. In Ganache Terminal / Block Explorer
+
+- **Local Ganache**: Watch the Ganache terminal for `eth_sendRawTransaction`, transaction hash, gas usage, and block number whenever a document is issued, reissued, or revoked.
+- **Polygon Amoy**: Paste the `transaction_hash` or `contract_address` into [https://amoy.polygonscan.com/](https://amoy.polygonscan.com/).
 
 ---
 
-### Method 4: In the Local Ganache Terminal or Public Testnet Explorer
+## 11. REST API Reference
 
-1. **In the Ganache Terminal**:
-   Whenever a certificate is issued or reissued, the Ganache terminal will output live transaction mining logs:
-   ```text
-   eth_sendRawTransaction
-     Transaction: 0x5c8b2b7f2cf03cae5fdb7496f8efff494a6cdd0697d2a46e058fa867716c484b
-     Gas usage: 142850
-     Block Number: 12
-     Block Hash: 0x98127398127391823...
-   ```
+### Authentication (`/api/auth/`)
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `POST` | `/api/auth/login/` | Public | Login via email, username, or `employee_id`; returns JWT tokens + user payload |
+| `POST` | `/api/auth/logout/` | Authenticated | Blacklists refresh token (`204 No Content`) |
+| `POST` | `/api/auth/refresh/` | Public | Refreshes JWT access token |
+| `GET` | `/api/auth/me/` | Authenticated | Returns current user and role profile |
 
-2. **On Polygon Amoy Testnet**:
-   If deployed to Polygon Amoy, visit the PolygonScan explorer:
-   👉 **[https://amoy.polygonscan.com/](https://amoy.polygonscan.com/)**
-   * Paste the `transaction_hash` or `contract_address` in the search bar.
-   * You can inspect the mined block, gas fee, timestamp, and the contract's verified transactions!
+### Employee (`/api/employees/` & `/api/employee/documents/`)
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `POST` | `/api/employees/register/` | Public | Self-registers employee account + profile |
+| `GET` / `PATCH` / `PUT` | `/api/employees/me/` | Employee | View or update own employee profile |
+| `GET` | `/api/employee/documents/` | Employee | List own issued documents (`?type=`, `?status=`, `?search=`) |
+| `GET` | `/api/employee/documents/{id}/` | Owner / HR / Admin | View document details |
+| `GET` | `/api/employee/documents/{id}/download/` | Owner / HR / Admin | Secure PDF download |
+
+### Documents, HR & Companies (`/api/documents/`, `/api/hr/`, `/api/companies/`)
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` / `POST` | `/api/documents/` | Approved HR | List company documents or issue new Offer/LOI/Experience/Relieving letter |
+| `GET` | `/api/documents/{id}/` | Owner / HR / Admin | View document metadata |
+| `GET` | `/api/documents/{id}/download/` | Owner / HR / Admin | Download stored or dynamically generated QR PDF |
+| `POST` | `/api/documents/{id}/revoke/` | Approved Issuing HR | Revoke an issued document with reason |
+| `POST` | `/api/companies/register/` | Public | Register a new company + primary HR admin (`pending`) |
+| `GET` | `/api/companies/status/?query=` | Public | Check company registration status |
+| `GET` / `PATCH` | `/api/companies/me/` | HR | View or update company profile |
+| `GET` / `PATCH` | `/api/hr/profile/` | HR | View or update HR personal profile |
+| `GET` | `/api/hr/dashboard/stats/` | HR | Real DB HR dashboard metrics |
+| `GET` / `POST` | `/api/hr/employees/` | Approved HR | Directory, search, filter & onboard employees |
+| `GET` / `PATCH` / `DELETE` | `/api/hr/employees/{id}/` | Approved HR | Inspect, update, or suspend employee |
+
+### Super Admin (`/api/admin/`)
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` / `PATCH` | `/api/admin/profile/` | Super Admin | View/update admin profile |
+| `GET` | `/api/admin/companies/stats/` | Super Admin | Platform KPIs |
+| `GET` | `/api/admin/companies/` | Super Admin | Paginated company list (`?status=`, `?search=`) |
+| `GET` | `/api/admin/companies/{id}/` | Super Admin | Company details & verification docs |
+| `GET` | `/api/admin/companies/{id}/documents/{doc_key}/download/` | Super Admin | Download company verification file |
+| `POST` | `/api/admin/companies/{id}/approve/` | Super Admin | Approve company |
+| `POST` | `/api/admin/companies/{id}/reject/` | Super Admin | Reject company (`remarks` required) |
+| `POST` | `/api/admin/companies/{id}/suspend/` | Super Admin | Suspend company |
+| `POST` | `/api/admin/companies/{id}/reactivate/` | Super Admin | Reactivate company |
+| `GET` | `/api/admin/users/` | Super Admin | Paginated user directory (`?role=`, `?status=`, `?search=`) |
+| `GET` / `PATCH` | `/api/admin/users/{id}/` | Super Admin | View/update user |
+| `POST` | `/api/admin/users/{id}/status/` | Super Admin | Activate/suspend user |
+| `GET` | `/api/admin/documents/` | Super Admin | All issued documents across companies |
+| `GET` | `/api/admin/documents/{id}/` | Super Admin | Document details & audit logs |
+| `POST` | `/api/admin/documents/{id}/verify/` | Super Admin | Verify SHA-256 integrity |
+| `POST` | `/api/admin/documents/{id}/revoke/` | Super Admin | Revoke document with reason |
+| `GET` | `/api/admin/activity-logs/` | Super Admin | Paginated system activity logs |
+
+### Verification, Blockchain, Dashboards & Audit Logs
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` | `/api/verification/{verification_id}/` | Public | Verify by `verification_id` or `reference_number` |
+| `POST` | `/api/verification/verify/` | Public | Verify `verification_id` against uploaded PDF via SHA-256 |
+| `GET` | `/api/blockchain/status/` | Public | EVM network, chain ID, block height & contract address |
+| `GET` | `/api/blockchain/transactions/` | Super Admin | Paginated EVM transaction history |
+| `POST` | `/api/blockchain/companies/{id}/authorize/` | Super Admin | Authorize company on `DocumentRegistry.sol` |
+| `POST` | `/api/blockchain/documents/{id}/reissue/` | Approved HR | Reissue corrected version on-chain (`SUPERSEDED` old version) |
+| `GET` | `/api/blockchain/documents/{id}/qr/` | Public | PNG QR code linking to `/verify?id=...` |
+| `GET` | `/api/blockchain/documents/{id}/proof/` | Public | Live smart contract proof |
+| `GET` | `/api/dashboard/admin/` \| `/hr/` \| `/employee/` | Role-scoped | Unified dashboard KPIs |
+| `GET` | `/api/audit-logs/` | Super Admin | Paginated audit logs |
 
 ---
 
-## 9. Verification Statuses Explained
-
-TrustDoc's verification engine enforces strict cryptographic rules:
+## 12. Verification Statuses Explained
 
 | Status | Condition | Meaning |
 |---|---|---|
-| **`VERIFIED`** | Hash matches + Issuer authorized + Active on-chain | Authentic document, genuine issuer, zero tampering. |
-| **`DOCUMENT MODIFIED`** | Uploaded PDF hash does not match blockchain hash | The PDF was edited or altered after issuance. |
-| **`REVOKED`** | Issuer revoked credential on blockchain | The issuing organization has officially cancelled this letter. |
-| **`SUPERSEDED`** | A newer corrected version was reissued | An updated version exists (previous version is archived). |
-| **`ISSUER UNVERIFIED`** | Company suspended or wallet not authorized | The issuing organization is not approved on TrustDoc. |
-| **`DOCUMENT NOT FOUND`** | Verification ID does not exist on-chain | Fake document or unregistered verification ID. |
-| **`SERVICE UNAVAILABLE`** | Blockchain RPC node is unreachable | Verification cannot be completed safely without live proof. |
+| `VERIFIED` | Hash matches + issuer authorized + active on-chain | Authentic, unmodified document from an authorized issuer. |
+| `DOCUMENT MODIFIED` | Uploaded PDF hash != on-chain hash | PDF was altered after issuance. |
+| `REVOKED` | Revoked on-chain by issuer/admin | Document has been officially cancelled. |
+| `SUPERSEDED` | Newer version registered on-chain | Corrected version exists; previous proof preserved. |
+| `ISSUER UNVERIFIED` | Company suspended or wallet not authorized | Issuing organization is not authorized. |
+| `DOCUMENT NOT FOUND` | Verification ID missing on-chain | Unregistered or invalid Verification ID. |
+| `SERVICE UNAVAILABLE` | Blockchain RPC node unreachable | Live proof check could not be completed. |
 
 ---
 
-## 10. Troubleshooting & FAQs
+## 13. Running Automated Tests
 
-### Q1: Why is MySQL connecting on port 3307 instead of 3306?
-Your system's MySQL 8.0 Windows service (`MySQL80`) is bound to port `3307` (with port `33060` for X-Protocol). Both `backend/.env` and your MySQL Workbench connection are configured to port `3307` with user `root` and password `root@123`.
-
-### Q2: What if Ganache is restarted?
-If you restart Ganache, its in-memory blockchain state resets. Simply re-run:
-```powershell
-python manage.py deploy_contract --network ganache-local
-```
-and update the new contract address in `backend/.env`.
-
-### Q3: How do I run all automated tests?
-Run the full test suite (34 comprehensive unit and live EVM tests):
+With MySQL running:
 ```powershell
 cd "d:\blockchain emp system\backend"
-$env:DB_ENGINE="django.db.backends.sqlite3"; $env:DB_NAME=":memory:"; python manage.py test -v 2
+python manage.py test -v 2
+```
+
+Using isolated in-memory SQLite (no MySQL required):
+```powershell
+cd "d:\blockchain emp system\backend"
+$env:DB_ENGINE="django.db.backends.sqlite3"
+$env:DB_NAME=":memory:"
+python manage.py test -v 2
 ```
 
 ---
 
-## License & Credits
-Developed for the **TrustDoc Blockchain Employee Document Verification System**. Built with React, Django REST Framework, ReportLab, Web3.py, and Solidity.
+## 14. Troubleshooting
 
+- **MySQL connection refused on `3306`**: This environment's `MySQL80` service listens on port `3307`. Ensure `DB_PORT=3307` in `backend/.env` and MySQL Workbench.
+- **Ganache restarted**: Local Ganache chains are in-memory by default. Re-run `python manage.py deploy_contract --network ganache-local` and update `BLOCKCHAIN_CONTRACT_ADDRESS` in `backend/.env`.
+- **Missing `README.md` in git**: Ensure `backend/.gitignore` does not ignore `README.md`.
+- **Auth errors on seeding**: `ensure_admin` requires `ADMIN_PASSWORD` in `.env` or environment variables. `seed_demo_accounts` accepts `--hr-password` / `--emp-password` flags or generates secure passwords at runtime.
