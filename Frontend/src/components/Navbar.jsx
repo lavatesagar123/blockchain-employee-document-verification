@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   ShieldCheck,
   User,
@@ -14,6 +14,8 @@ import { useAuth } from '../context/AuthContext';
 export const Navbar = () => {
   const { user, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isLoginPage = location.pathname === '/login';
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleLogout = async () => {
@@ -44,16 +46,18 @@ export const Navbar = () => {
         {/* Desktop Action Buttons */}
         <div className="nav-actions">
           {/* Verify Document */}
-          <Link
-            to="/verify"
-            className="nav-verify-link"
-            title="Public Verification Portal"
-          >
-            <Search size={15} strokeWidth={2.2} />
-            <span>Verify Document</span>
-          </Link>
+          {!isLoginPage && (
+            <Link
+              to="/verify"
+              className="nav-verify-link"
+              title="Public Verification Portal"
+            >
+              <Search size={15} strokeWidth={2.2} />
+              <span>Verify Document</span>
+            </Link>
+          )}
 
-          <div className="nav-divider" />
+          {!isLoginPage && <div className="nav-divider" />}
 
           {isAuthenticated ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
@@ -71,7 +75,7 @@ export const Navbar = () => {
                 <LogOut size={15} />
               </button>
             </div>
-          ) : (
+          ) : !isLoginPage ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
               {/* Login */}
               <Link to="/login" className="nav-login-btn">
@@ -79,7 +83,7 @@ export const Navbar = () => {
                 <span>Login</span>
               </Link>
             </div>
-          )}
+          ) : null}
 
           {/* Mobile Menu Toggle Button */}
           <button
@@ -97,11 +101,15 @@ export const Navbar = () => {
       {mobileMenuOpen && (
         <div className="mobile-nav-drawer animate-fade-in">
           <div className="mobile-nav-links">
-            <Link to="/verify" onClick={() => setMobileMenuOpen(false)}>
-              Verify Document
-            </Link>
+            {!isLoginPage && (
+              <>
+                <Link to="/verify" onClick={() => setMobileMenuOpen(false)}>
+                  Verify Document
+                </Link>
 
-            <div style={{ height: '1px', background: '#e2e8f0', margin: '0.4rem 0' }} />
+                <div style={{ height: '1px', background: '#e2e8f0', margin: '0.4rem 0' }} />
+              </>
+            )}
 
             {isAuthenticated ? (
               <>
@@ -123,7 +131,7 @@ export const Navbar = () => {
                   Log Out
                 </button>
               </>
-            ) : (
+            ) : !isLoginPage ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
                 <Link
                   to="/login"
@@ -135,7 +143,7 @@ export const Navbar = () => {
                   <span>Login</span>
                 </Link>
               </div>
-            )}
+            ) : null}
           </div>
         </div>
       )}

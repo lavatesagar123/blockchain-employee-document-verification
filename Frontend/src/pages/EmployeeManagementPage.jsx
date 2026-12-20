@@ -13,7 +13,8 @@ import {
   Users,
   UserPlus,
   Search,
-  Eye
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import '../styles/dashboard.css';
 
@@ -35,9 +36,11 @@ export const EmployeeManagementPage = () => {
     designation: '',
     department: '',
     phone: '',
-    joining_date: ''
+    joining_date: '',
+    password: ''
   });
   const [addErrors, setAddErrors] = useState({});
+  const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // View Modal
@@ -74,6 +77,11 @@ export const EmployeeManagementPage = () => {
     }
     if (!addForm.designation.trim()) errs.designation = 'Designation/role is required';
     if (!addForm.employee_id.trim()) errs.employee_id = 'Employee ID is required';
+    if (!addForm.password) {
+      errs.password = 'Login password is required';
+    } else if (addForm.password.length < 6) {
+      errs.password = 'Password must be at least 6 characters';
+    }
 
     setAddErrors(errs);
     return Object.keys(errs).length === 0;
@@ -95,7 +103,8 @@ export const EmployeeManagementPage = () => {
         designation: '',
         department: '',
         phone: '',
-        joining_date: ''
+        joining_date: '',
+        password: ''
       });
       fetchEmployees();
     } catch (err) {
@@ -348,13 +357,56 @@ export const EmployeeManagementPage = () => {
             />
           </div>
 
-          <FormField
-            label="Joining Date"
-            name="joining_date"
-            type="date"
-            value={addForm.joining_date}
-            onChange={(e) => setAddForm({ ...addForm, joining_date: e.target.value })}
-          />
+          <div className="form-grid-2col">
+            <FormField
+              label="Joining Date"
+              name="joining_date"
+              type="date"
+              value={addForm.joining_date}
+              onChange={(e) => setAddForm({ ...addForm, joining_date: e.target.value })}
+            />
+
+            <div className="form-group">
+              <label htmlFor="emp-password">
+                Login Password <span style={{ color: '#ef4444' }}>*</span>
+              </label>
+              <div style={{ position: 'relative' }}>
+                <input
+                  id="emp-password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  className={`form-control ${addErrors.password ? 'is-invalid' : ''}`}
+                  placeholder="Minimum 6 characters"
+                  value={addForm.password}
+                  onChange={(e) => setAddForm({ ...addForm, password: e.target.value })}
+                  style={{ paddingRight: '2.5rem' }}
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                  style={{
+                    position: 'absolute',
+                    right: '0.65rem',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    cursor: 'pointer',
+                    color: '#64748b',
+                    display: 'flex',
+                    alignItems: 'center'
+                  }}
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+              {addErrors.password && <div className="field-error-text">{addErrors.password}</div>}
+            </div>
+          </div>
         </form>
       </Modal>
 
