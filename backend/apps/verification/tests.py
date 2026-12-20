@@ -1,15 +1,19 @@
 """Tests for Public Document Verification (by ID and uploaded PDF SHA-256 checksum)."""
 
 import tempfile
+import uuid
 from datetime import date
 
 from django.contrib.auth import get_user_model
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from apps.blockchain.services import BlockchainService, HashService
+from apps.blockchain.test_utils import GanacheEVMTestMixin
 from apps.documents.models import IssuedDocument
 from apps.documents.services import DocumentService
 from apps.employees.models import Company, EmployeeProfile
@@ -17,7 +21,7 @@ from apps.employees.models import Company, EmployeeProfile
 User = get_user_model()
 
 
-class VerificationApiTests(APITestCase):
+class VerificationApiTests(GanacheEVMTestMixin, APITestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp_dir.cleanup)
@@ -31,6 +35,8 @@ class VerificationApiTests(APITestCase):
             email='info@vericorp.io',
             status=Company.STATUS_APPROVED,
         )
+        BlockchainService.authorize_company(self.company)
+
         self.emp_user = User.objects.create_user(
             email='emp@vericorp.io',
             password='EmpPassword123',
@@ -43,9 +49,10 @@ class VerificationApiTests(APITestCase):
             employee_id='VC-EMP-101',
             designation='Software Engineer',
         )
+        token = uuid.uuid4().hex[:6].upper()
         self.document = IssuedDocument.objects.create(
-            verification_id='TD-VERI-2026-001',
-            reference_number='REF-VERI-001',
+            verification_id=f'TD-VERI-2026-{token}',
+            reference_number=f'REF-VERI-{token}',
             document_type=IssuedDocument.TYPE_OFFER,
             company=self.company,
             issuer_name=self.company.name,
@@ -57,14 +64,20 @@ class VerificationApiTests(APITestCase):
             status=IssuedDocument.STATUS_VERIFIED,
             issue_date=date(2026, 2, 1),
         )
-        self.pdf_bytes = DocumentService.generate_certificate_pdf_bytes(self.document)
+        self.pdf_bytes = DocumentService.generate_certificate_pdf_bytes(self.document, persist_hash=False)
+        self.document.file_hash = HashService.generate_document_hash(self.pdf_bytes)
+        self.document.file.save('offer.pdf', ContentFile(self.pdf_bytes), save=False)
+        self.document.save(update_fields=['file', 'file_hash', 'updated_at'])
+        BlockchainService.register_document(self.document)
 
     def test_public_verify_by_id_returns_authentic_record(self):
         url = reverse('public-verify-id', kwargs={'verification_id': self.document.verification_id})
         resp = self.client.get(url)
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data['verification_status'], 'VERIFIED')
         self.assertTrue(resp.data['is_authentic'])
         self.assertTrue(resp.data['hash_matches'])
+        self.assertTrue(resp.data['blockchain_verified'])
         self.assertEqual(resp.data['verification_id'], self.document.verification_id)
 
     def test_public_verify_with_matching_and_tampered_pdf(self):
@@ -81,6 +94,7 @@ class VerificationApiTests(APITestCase):
             format='multipart',
         )
         self.assertEqual(resp_match.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp_match.data['verification_status'], 'VERIFIED')
         self.assertTrue(resp_match.data['is_authentic'])
         self.assertTrue(resp_match.data['hash_matches'])
 
@@ -95,17 +109,16 @@ class VerificationApiTests(APITestCase):
             format='multipart',
         )
         self.assertEqual(resp_tamper.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp_tamper.data['verification_status'], 'DOCUMENT MODIFIED')
         self.assertFalse(resp_tamper.data['hash_matches'])
         self.assertFalse(resp_tamper.data['is_authentic'])
 
     def test_revoked_document_is_not_authentic(self):
-        self.document.status = IssuedDocument.STATUS_REVOKED
-        self.document.revocation_reason = 'Superseded'
-        self.document.save(update_fields=['status', 'revocation_reason'])
+        DocumentService.revoke_document(self.document, user=None, reason='Superseded')
 
         url = reverse('public-verify-id', kwargs={'verification_id': self.document.verification_id})
         resp = self.client.get(url)
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data['verification_status'], 'REVOKED')
         self.assertEqual(resp.data['status'], IssuedDocument.STATUS_REVOKED)
         self.assertFalse(resp.data['is_authentic'])
-

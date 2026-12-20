@@ -25,6 +25,7 @@ urlpatterns = [
     path('api/employee/documents/', include('apps.documents.urls')),
     path('api/documents/', include('apps.documents.shared_urls')),
     path('api/verification/', include('apps.verification.urls')),
+    path('api/blockchain/', include('apps.blockchain.urls')),
     path('api/audit-logs/', include('apps.audit_logs.urls')),
     path('api/dashboard/', include('apps.dashboard.urls')),
 ]

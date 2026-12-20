@@ -9,6 +9,8 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from apps.blockchain.services import BlockchainService
+from apps.blockchain.test_utils import GanacheEVMTestMixin
 from apps.documents.models import DocumentAuditLog, IssuedDocument
 from apps.employees.models import Company, EmployeeProfile
 from .models import HRProfile
@@ -16,8 +18,14 @@ from .models import HRProfile
 User = get_user_model()
 
 
-class HRBackendTests(APITestCase):
+class HRBackendTests(GanacheEVMTestMixin, APITestCase):
     def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        self.media_override = override_settings(MEDIA_ROOT=self.temp_dir.name)
+        self.media_override.enable()
+        self.addCleanup(self.media_override.disable)
+
         self.company = Company.objects.create(
             name='TrustDoc Enterprise',
             registration_number='CIN-U72200MH2026PTC000001',
@@ -28,6 +36,7 @@ class HRBackendTests(APITestCase):
             city='Pune',
             status=Company.STATUS_APPROVED,
         )
+        BlockchainService.authorize_company(self.company)
         self.hr_user = User.objects.create_user(
             email='rohan.hr@trustdoc-ent.com',
             password='HrSecurePassword123',

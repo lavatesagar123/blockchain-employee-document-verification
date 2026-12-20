@@ -85,17 +85,27 @@ export const PublicVerificationPage = () => {
 
       setResult(verificationResponse);
     } catch (err) {
-      if (err.isNetworkError || err.status === 0) {
+      if (
+        err.isNetworkError ||
+        err.status === 0 ||
+        err.status === 503 ||
+        err.data?.verification_code === 'SERVICE_UNAVAILABLE'
+      ) {
         setErrorState({
           type: 'SERVICE_UNAVAILABLE',
-          title: 'Verification Service Unavailable',
-          message: `The blockchain verification API at ${API_BASE_URL} is unreachable. Connect the verification backend to inspect credentials.`
+          title: 'Service Unavailable — Blockchain Check Incomplete',
+          message:
+            err.data?.detail ||
+            err.message ||
+            `The blockchain verification service at ${API_BASE_URL} is unavailable. Verification could not be completed.`
         });
       } else if (err.status === 404) {
         setErrorState({
           type: 'NOT_FOUND',
           title: 'Document Not Found',
-          message: `No record matching ID "${verificationId.trim()}" exists in the verification ledger.`
+          message:
+            err.data?.detail ||
+            `No record matching ID "${verificationId.trim()}" exists on the blockchain verification ledger.`
         });
       } else {
         setErrorState({
@@ -246,10 +256,10 @@ export const PublicVerificationPage = () => {
                 background:
                   result.status === 'verified'
                     ? '#f0fdf4'
-                    : result.status === 'revoked'
+                    : result.status === 'revoked' || result.status === 'modified'
                     ? '#fef2f2'
-                    : result.status === 'modified'
-                    ? '#fff1f2'
+                    : result.status === 'superseded' || result.status === 'issuer_unverified'
+                    ? '#fffbeb'
                     : '#f8fafc'
               }}
             >
@@ -276,16 +286,20 @@ export const PublicVerificationPage = () => {
                 </div>
                 <div>
                   <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: '#0f172a' }}>
-                    {result.status === 'verified'
-                      ? 'Authentic Credential Verified'
+                    {result.verification_status === 'VERIFIED' || result.status === 'verified'
+                      ? 'Verified — Authentic Blockchain Credential'
+                      : result.status === 'superseded'
+                      ? 'Superseded — Newer Version Issued'
                       : result.status === 'revoked'
-                      ? 'Document Has Been Revoked'
+                      ? 'Revoked by Issuing Authority'
                       : result.status === 'modified'
-                      ? 'Document Content Tampered / Modified'
-                      : 'Verification Status: ' + result.status}
+                      ? 'Document Modified — Hash Mismatch'
+                      : result.status === 'issuer_unverified'
+                      ? 'Issuer Unverified'
+                      : `Verification Status: ${result.verification_status || result.status}`}
                   </h3>
-                  <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
-                    TrustDoc Distributed Ledger Verification
+                  <div style={{ fontSize: '0.74rem', color: '#64748b' }}>
+                    {result.message || 'TrustDoc Distributed Ledger Verification'}
                   </div>
                 </div>
               </div>
@@ -354,17 +368,48 @@ export const PublicVerificationPage = () => {
                 <div>
                   <span style={{ color: '#94a3b8' }}>verificationId: </span>
                   <strong style={{ color: '#0f172a' }}>{result.verification_id || verificationId}</strong>
+                  {result.version ? ` (v${result.version})` : ''}
+                </div>
+                {result.original_blockchain_hash && (
+                  <div>
+                    <span style={{ color: '#94a3b8' }}>blockchainHash: </span>
+                    <span>{result.original_blockchain_hash}</span>
+                  </div>
+                )}
+                {(result.uploaded_file_hash || result.computed_file_hash) && (
+                  <div>
+                    <span style={{ color: '#94a3b8' }}>checkedPdfHash: </span>
+                    <span style={{ color: result.hash_matches ? '#059669' : '#dc2626', fontWeight: 600 }}>
+                      {result.uploaded_file_hash || result.computed_file_hash}{' '}
+                      ({result.hash_matches ? 'MATCH' : 'MISMATCH'})
+                    </span>
+                  </div>
+                )}
+                <div>
+                  <span style={{ color: '#94a3b8' }}>issuerAuthorization: </span>
+                  <span style={{ color: result.issuer_authorized ? '#059669' : '#dc2626', fontWeight: 600 }}>
+                    {result.issuer_authorized ? 'Valid' : 'Unverified'}
+                  </span>
+                  {result.onchain_status ? ` • onChainStatus: ${result.onchain_status}` : ''}
                 </div>
                 {result.transaction_hash && (
                   <div>
                     <span style={{ color: '#94a3b8' }}>txHash: </span>
                     <span>{result.transaction_hash}</span>
+                    {result.block_number ? ` (Block #${result.block_number})` : ''}
                   </div>
                 )}
-                {result.file_hash && (
+                {result.contract_address && (
                   <div>
-                    <span style={{ color: '#94a3b8' }}>sha256: </span>
-                    <span>{result.file_hash}</span>
+                    <span style={{ color: '#94a3b8' }}>contract: </span>
+                    <span>{result.contract_address}</span>
+                    {result.blockchain_network ? ` [${result.blockchain_network}]` : ''}
+                  </div>
+                )}
+                {result.superseded_by_id && (
+                  <div>
+                    <span style={{ color: '#94a3b8' }}>supersededBy: </span>
+                    <strong style={{ color: '#b45309' }}>{result.superseded_by_id}</strong>
                   </div>
                 )}
               </div>

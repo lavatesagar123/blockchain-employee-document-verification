@@ -1,0 +1,5 @@
+# Pyrefly static type checker configuration for TrustDoc backend
+search-path = [
+    "."
+]
+

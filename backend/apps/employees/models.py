@@ -60,6 +60,9 @@ class Company(TimeStampedModel):
         blank=True,
     )
     logo = models.ImageField(upload_to='company_logos/', null=True, blank=True)
+    wallet_address = models.CharField(max_length=42, blank=True, default='', db_index=True)
+    blockchain_authorized = models.BooleanField(default=False)
+    blockchain_auth_tx_hash = models.CharField(max_length=66, blank=True, default='')
     status = models.CharField(
         max_length=20,
         choices=STATUS_CHOICES,

@@ -203,6 +203,14 @@ class CompanyService:
             company.remarks = clean_remarks
         company.save(update_fields=['status', 'remarks', 'updated_at'])
 
+        from apps.blockchain.services import BlockchainService
+
+        if BlockchainService.is_configured(require_signer=True):
+            if company.status == Company.STATUS_APPROVED:
+                BlockchainService.authorize_company(company=company, actor=actor)
+            elif company.status in (Company.STATUS_SUSPENDED, Company.STATUS_REJECTED) and company.blockchain_authorized:
+                BlockchainService.revoke_company(company=company, actor=actor)
+
         AuditLogService.log(
             action=cfg['log_action'],
             description=f"{company.name} ({company.registration_number}) transitioned from '{prev_status}' to '{company.status}'.",

@@ -21,6 +21,8 @@ class EmployeeDocumentSerializer(serializers.ModelSerializer):
     has_file = serializers.SerializerMethodField()
     download_url = serializers.SerializerMethodField()
     verification_url = serializers.SerializerMethodField()
+    qr_code_url = serializers.SerializerMethodField()
+    previous_verification_id = serializers.SerializerMethodField()
 
     class Meta:
         model = IssuedDocument
@@ -59,14 +61,25 @@ class EmployeeDocumentSerializer(serializers.ModelSerializer):
             'remarks',
             'status',
             'revocation_reason',
+            'version',
+            'previous_document',
+            'previous_verification_id',
             'file_hash',
             'transaction_hash',
             'block_number',
+            'blockchain_status',
+            'blockchain_network',
+            'contract_address',
+            'blockchain_doc_ref',
+            'blockchain_error',
+            'issuer_wallet_address',
+            'blockchain_registered_at',
             'issue_date',
             'created_at',
             'has_file',
             'download_url',
             'verification_url',
+            'qr_code_url',
         ]
         read_only_fields = fields
 
@@ -110,6 +123,12 @@ class EmployeeDocumentSerializer(serializers.ModelSerializer):
     def get_verification_url(self, obj):
         base_url = getattr(settings, 'FRONTEND_BASE_URL', 'http://localhost:5173')
         return f'{base_url}/verify?id={obj.verification_id}'
+
+    def get_qr_code_url(self, obj):
+        return f'/api/blockchain/documents/{obj.verification_id}/qr/'
+
+    def get_previous_verification_id(self, obj):
+        return obj.previous_document.verification_id if obj.previous_document else ''
 
 
 class DocumentIssuanceSerializer(serializers.Serializer):

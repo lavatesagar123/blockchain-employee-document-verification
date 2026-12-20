@@ -119,5 +119,11 @@ export const documentService = {
   revokeDocument: async (id, reason) => {
     const cleanId = encodeURIComponent(String(id).trim());
     return await apiClient.post(`/api/documents/${cleanId}/revoke/`, { reason });
+  },
+
+  // HR reissuing a corrected document version on the blockchain ledger
+  reissueDocument: async (id, documentData) => {
+    const cleanId = encodeURIComponent(String(id).trim());
+    return await apiClient.post(`/api/blockchain/documents/${cleanId}/reissue/`, documentData);
   }
 };

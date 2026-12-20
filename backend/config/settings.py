@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     'apps.employees',
     'apps.documents',
     'apps.verification',
+    'apps.blockchain',
     'apps.audit_logs',
     'apps.hr',
     'apps.admin_panel',
@@ -190,3 +191,16 @@ CORS_ALLOW_CREDENTIALS = True
 CORS_EXPOSE_HEADERS = ['Content-Disposition']
 
 FRONTEND_BASE_URL = os.environ.get('FRONTEND_BASE_URL', 'http://localhost:5173').rstrip('/')
+
+# Blockchain / Web3 Settings (Polygon Amoy / EVM RPC via Environment Variables)
+BLOCKCHAIN_RPC_URL = os.environ.get('BLOCKCHAIN_RPC_URL', '').strip()
+BLOCKCHAIN_NETWORK = os.environ.get('BLOCKCHAIN_NETWORK', 'polygon-amoy').strip()
+_chain_id_env = os.environ.get('BLOCKCHAIN_CHAIN_ID', '').strip()
+BLOCKCHAIN_CHAIN_ID = int(_chain_id_env) if _chain_id_env.isdigit() else None
+BLOCKCHAIN_PRIVATE_KEY = os.environ.get('BLOCKCHAIN_PRIVATE_KEY', '').strip()
+BLOCKCHAIN_CONTRACT_ADDRESS = os.environ.get('BLOCKCHAIN_CONTRACT_ADDRESS', '').strip()
+_bc_enabled_env = os.environ.get('BLOCKCHAIN_ENABLED', '').strip().lower()
+BLOCKCHAIN_ENABLED = (
+    (_bc_enabled_env == 'true') if _bc_enabled_env else bool(BLOCKCHAIN_RPC_URL)
+)
+BLOCKCHAIN_TX_TIMEOUT = int(os.environ.get('BLOCKCHAIN_TX_TIMEOUT', 120))

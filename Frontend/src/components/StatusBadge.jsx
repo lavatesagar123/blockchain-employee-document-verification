@@ -52,6 +52,12 @@ export const StatusBadge = ({ status = 'pending', className = '', showIcon = tru
           badgeClass: 'badge-rejected',
           icon: AlertTriangle
         };
+      case 'superseded':
+        return {
+          label: 'Superseded (Reissued)',
+          badgeClass: 'badge-pending',
+          icon: AlertTriangle
+        };
       case 'modified':
       case 'tampered':
         return {

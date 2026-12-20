@@ -91,6 +91,7 @@ class CompanyProfileSerializer(serializers.ModelSerializer):
             'id', 'reference_id', 'name', 'registration_number', 'email', 'phone',
             'website', 'industry', 'company_size', 'street_address', 'address',
             'city', 'state', 'postal_code', 'country', 'tagline', 'status', 'remarks',
+            'wallet_address', 'blockchain_authorized', 'blockchain_auth_tx_hash',
             'hr_name', 'hr_email', 'hr_designation', 'total_employees', 'total_documents',
             'documents_uploaded', 'created_at', 'updated_at',
         ]

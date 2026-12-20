@@ -2,6 +2,8 @@ __pycache__/
 *.py[cod]
 *$py.class
 .env
+README.md
+.env.example
 db.sqlite3
 media/
 staticfiles/

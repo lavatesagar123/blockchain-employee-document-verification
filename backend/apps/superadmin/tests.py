@@ -11,7 +11,10 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from apps.blockchain.services import BlockchainService, HashService
+from apps.blockchain.test_utils import GanacheEVMTestMixin
 from apps.documents.models import IssuedDocument
+from apps.documents.services import DocumentService
 from apps.employees.models import Company, EmployeeProfile
 from apps.hr.models import HRProfile
 from .models import ActivityLog
@@ -19,7 +22,7 @@ from .models import ActivityLog
 User = get_user_model()
 
 
-class SuperAdminBackendTests(APITestCase):
+class SuperAdminBackendTests(GanacheEVMTestMixin, APITestCase):
     def setUp(self):
         self.admin_user = User.objects.create_superuser(
             email='admin@trustdoc.local',
@@ -229,42 +232,78 @@ class SuperAdminBackendTests(APITestCase):
     def test_document_oversight_verify_revoke_stats_and_activity_logs(self):
         self.client.force_authenticate(user=self.admin_user)
 
+        # Unregistered DB-only document from pending company cannot falsify verification
+        self.assertEqual(
+            self.client.post(
+                reverse('admin-document-verify', kwargs={'identifier': 'VC-2026-8801'})
+            ).status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+        # Register an approved company & on-chain anchored document while keeping pending_company pending
+        approved_co = Company.objects.create(
+            name='Verified Systems Ltd',
+            registration_number='CIN-VERIFIED-900',
+            email='hr@verifiedsys.io',
+            status=Company.STATUS_APPROVED,
+        )
+        BlockchainService.authorize_company(approved_co, actor=self.admin_user)
+        anchored_doc = IssuedDocument.objects.create(
+            verification_id='VC-2026-9901',
+            reference_number='TD/HR/2026/9901',
+            document_type=IssuedDocument.TYPE_OFFER,
+            company=approved_co,
+            issuer_name=approved_co.name,
+            employee_profile=self.emp_profile,
+            employee_id='EMP-5001',
+            recipient_name='Karan Verma',
+            recipient_email='dev@apexcloud.io',
+            designation='Software Engineer',
+            issue_date=date(2026, 5, 2),
+        )
+        pdf_bytes = DocumentService.generate_certificate_pdf_bytes(anchored_doc, persist_hash=False)
+        anchored_doc.file_hash = HashService.generate_document_hash(pdf_bytes)
+        anchored_doc.save(update_fields=['file_hash', 'updated_at'])
+        BlockchainService.register_document(anchored_doc, actor=self.admin_user)
+
         # List all documents
-        docs_res = self.client.get(reverse('admin-document-list'), {'search': 'VC-2026-8801'})
+        docs_res = self.client.get(reverse('admin-document-list'), {'search': 'VC-2026-9901'})
         self.assertEqual(docs_res.status_code, status.HTTP_200_OK)
         self.assertEqual(docs_res.data['count'], 1)
 
-        # Verify cryptographic integrity
+        # Verify cryptographic integrity on-chain
         verify_res = self.client.post(
-            reverse('admin-document-verify', kwargs={'identifier': 'VC-2026-8801'})
+            reverse('admin-document-verify', kwargs={'identifier': 'VC-2026-9901'})
         )
         self.assertEqual(verify_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(verify_res.data['verification_status'], 'VERIFIED')
         self.assertTrue(verify_res.data['is_authentic'])
         self.assertTrue(verify_res.data['hash_matches'])
 
-        # Admin revoke document
+        # Admin revoke document (on-chain + DB)
         revoke_res = self.client.post(
-            reverse('admin-document-revoke', kwargs={'identifier': 'VC-2026-8801'}),
+            reverse('admin-document-revoke', kwargs={'identifier': 'VC-2026-9901'}),
             {'reason': 'Fraudulent submission flagged during audit'},
             format='json',
         )
         self.assertEqual(revoke_res.status_code, status.HTTP_200_OK)
         self.assertEqual(revoke_res.data['status'], 'revoked')
 
-        # Re-verify shows revoked / not authentic
+        # Re-verify shows REVOKED / not authentic
         verify_after = self.client.post(
-            reverse('admin-document-verify', kwargs={'identifier': 'VC-2026-8801'})
+            reverse('admin-document-verify', kwargs={'identifier': 'VC-2026-9901'})
         )
+        self.assertEqual(verify_after.data['verification_status'], 'REVOKED')
         self.assertFalse(verify_after.data['is_authentic'])
 
         # Real DB platform stats
         stats_res = self.client.get(reverse('admin-company-stats'))
         self.assertEqual(stats_res.status_code, status.HTTP_200_OK)
-        self.assertEqual(stats_res.data['total_companies'], 1)
+        self.assertEqual(stats_res.data['total_companies'], 2)
         self.assertEqual(stats_res.data['pending_companies'], 1)
         self.assertEqual(stats_res.data['total_hr_users'], 1)
         self.assertEqual(stats_res.data['total_employees'], 1)
-        self.assertEqual(stats_res.data['total_documents'], 1)
+        self.assertEqual(stats_res.data['total_documents'], 2)
         self.assertEqual(stats_res.data['revoked_documents'], 1)
 
         # Activity logs filtered by action

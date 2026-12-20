@@ -22,6 +22,7 @@ backend/
     ├── employees/           # Company & EmployeeProfile models, employee registration & self-service profile APIs
     ├── documents/           # IssuedDocument, DocumentAuditLog, issuance, revocation, multi-page QR PDFs
     ├── verification/        # Public & admin SHA-256 verification service and endpoints
+    ├── blockchain/          # DocumentRegistry.sol, Web3.py signing, SHA-256 hashing & QR service
     ├── audit_logs/          # Shared AuditLogService & ActivityLog query endpoints
     ├── dashboard/           # Shared DashboardService & unified KPI endpoints for Admin, HR & Employee
     ├── hr/                  # HRProfile, HR workspace profile & workforce directory
@@ -180,9 +181,39 @@ python manage.py runserver 0.0.0.0:8000
 | `GET` | `/api/dashboard/employee/` | Employee Role | Unified Employee credential summary counts |
 | `GET` | `/api/audit-logs/` | Super Admin | Paginated audit/activity logs (`?action=`, `?target_type=`, `?search=`) |
 
+### Blockchain Registry & Reissue (`/api/blockchain/`)
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| `GET` | `/api/blockchain/status/` | Public | Connected EVM network, `chain_id`, latest block, signer address & active contract |
+| `GET` | `/api/blockchain/transactions/` | Super Admin | Paginated audit history of submitted EVM transactions (`?action=`, `?status=`) |
+| `POST` | `/api/blockchain/companies/{id}/authorize/` | Super Admin | Authorizes an approved company on `DocumentRegistry.sol` |
+| `POST` | `/api/blockchain/documents/{id}/reissue/` | Approved HR Role | Issues a corrected version on-chain and marks previous version `SUPERSEDED` |
+| `GET` | `/api/blockchain/documents/{id}/qr/` | Public | Returns PNG QR code linking to `/verify?id={verification_id}` |
+| `GET` | `/api/blockchain/documents/{id}/proof/` | Public | Queries `DocumentRegistry.sol` live verification proof |
+
 ---
 
-## 6. Running Automated Tests
+## 6. Smart Contract Deployment (`DocumentRegistry.sol`)
+
+1. Install backend dependencies (`web3`, `py-solc-x`, `qrcode`) via `pip install -r requirements.txt`.
+2. Configure EVM network & backend signer credentials in `backend/.env` (never expose private keys in the React frontend):
+   ```env
+   BLOCKCHAIN_ENABLED=True
+   BLOCKCHAIN_NETWORK=polygon-amoy
+   BLOCKCHAIN_CHAIN_ID=80002
+   BLOCKCHAIN_RPC_URL=https://rpc-amoy.polygon.technology/
+   BLOCKCHAIN_PRIVATE_KEY=0xYOUR_FUNDED_TESTNET_SIGNER_KEY
+   ```
+   For a local development EVM node, run `npx ganache --port 8545 --chain.chainId 1337` and point `BLOCKCHAIN_RPC_URL=http://127.0.0.1:8545` with `BLOCKCHAIN_CHAIN_ID=1337`.
+3. Compile `apps/blockchain/contracts/DocumentRegistry.sol` and deploy:
+   ```bash
+   python manage.py deploy_contract --network polygon-amoy
+   ```
+   Save the printed `Contract Address` into `BLOCKCHAIN_CONTRACT_ADDRESS` in `.env` (also persisted in `SmartContractDeployment`).
+
+---
+
+## 7. Running Automated Tests
 
 With MySQL configured and running:
 

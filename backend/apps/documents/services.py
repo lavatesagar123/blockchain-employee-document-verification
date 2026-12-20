@@ -1,6 +1,5 @@
 """Service layer for document issuance, retrieval, revocation, audit logging, and multi-page QR PDF generation."""
 
-import hashlib
 import io
 import re
 import uuid
@@ -8,6 +7,7 @@ from datetime import date
 from xml.sax.saxutils import escape
 
 from django.conf import settings
+from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -28,10 +28,9 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from apps.blockchain.services import BlockchainService, HashService
 from apps.common.utils import (
     build_safe_media_stream,
-    compute_sha256_bytes,
-    compute_sha256_file,
     extract_client_ip,
     extract_user_agent,
 )
@@ -71,14 +70,13 @@ class DocumentService:
             seq += 1
 
     @staticmethod
-    def _build_transaction_hash(seed_str: str) -> str:
-        digest = hashlib.sha256(seed_str.encode('utf-8')).hexdigest()
-        return f'0x{digest}'
-
-    @staticmethod
-    @transaction.atomic
-    def issue_document(hr_user, validated_data: dict, request=None) -> IssuedDocument:
-        """Issue and anchor a new employment document on behalf of the HR administrator's company."""
+    def _create_document_record(
+        hr_user,
+        validated_data: dict,
+        request=None,
+        previous_document: IssuedDocument | None = None,
+    ) -> IssuedDocument:
+        """Persist document metadata, generate final PDF bytes, and compute exact SHA-256 hash."""
         hr_profile = getattr(hr_user, 'hr_profile', None)
         if not hr_profile or not hr_profile.company:
             raise ValidationError('HR user must belong to a registered organization.')
@@ -94,7 +92,6 @@ class DocumentService:
         emp_id_str = (validated_data.get('employee_id') or '').strip()
         recipient_email = validated_data['recipient_email'].strip().lower()
 
-        # Resolve matching EmployeeProfile in this company (or matching email)
         employee_profile = None
         if emp_id_str:
             employee_profile = EmployeeProfile.objects.filter(
@@ -109,53 +106,90 @@ class DocumentService:
             emp_id_str = employee_profile.employee_id
 
         issue_date = date.today()
-        block_number = 42000 + IssuedDocument.objects.count() + 1
-        tx_seed = f'{verification_id}:{reference_number}:{company.id}:{recipient_email}:{timezone.now().isoformat()}'
-        transaction_hash = DocumentService._build_transaction_hash(tx_seed)
-
+        version = (previous_document.version + 1) if previous_document else 1
         signatory_name = (validated_data.get('signatory_name') or '').strip() or hr_user.name
-        signatory_role = (validated_data.get('signatory_role') or '').strip() or hr_profile.designation or 'HR Manager'
+        signatory_role = (
+            (validated_data.get('signatory_role') or '').strip()
+            or hr_profile.designation
+            or 'HR Manager'
+        )
         uploaded_file = validated_data.get('file')
 
-        document = IssuedDocument.objects.create(
-            verification_id=verification_id,
-            reference_number=reference_number,
-            document_type=doc_type,
-            company=company,
-            issuer_name=company.name,
-            employee_profile=employee_profile,
-            employee_id=emp_id_str,
-            recipient_name=validated_data['recipient_name'].strip(),
-            recipient_email=recipient_email,
-            recipient_phone=(validated_data.get('recipient_phone') or '').strip(),
-            designation=validated_data['designation'].strip(),
-            department=(validated_data.get('department') or '').strip(),
-            employment_type=(validated_data.get('employment_type') or 'Full Time').strip(),
-            start_date=validated_data.get('start_date'),
-            end_date=validated_data.get('end_date'),
-            resignation_date=validated_data.get('resignation_date'),
-            acceptance_deadline=validated_data.get('acceptance_deadline'),
-            compensation=(validated_data.get('compensation') or '').strip(),
-            monthly_salary=(validated_data.get('monthly_salary') or '').strip(),
-            location=(validated_data.get('location') or company.city or '').strip(),
-            reporting_manager=(validated_data.get('reporting_manager') or signatory_name).strip(),
-            signatory_name=signatory_name,
-            signatory_role=signatory_role,
-            custom_description=(validated_data.get('custom_description') or '').strip(),
-            remarks=(validated_data.get('remarks') or '').strip(),
-            status=IssuedDocument.STATUS_VERIFIED,
-            file=uploaded_file,
-            transaction_hash=transaction_hash,
-            block_number=block_number,
-            issue_date=issue_date,
+        with transaction.atomic():
+            document = IssuedDocument.objects.create(
+                verification_id=verification_id,
+                reference_number=reference_number,
+                document_type=doc_type,
+                company=company,
+                issuer_name=company.name,
+                employee_profile=employee_profile,
+                employee_id=emp_id_str,
+                recipient_name=validated_data['recipient_name'].strip(),
+                recipient_email=recipient_email,
+                recipient_phone=(validated_data.get('recipient_phone') or '').strip(),
+                designation=validated_data['designation'].strip(),
+                department=(validated_data.get('department') or '').strip(),
+                employment_type=(validated_data.get('employment_type') or 'Full Time').strip(),
+                start_date=validated_data.get('start_date'),
+                end_date=validated_data.get('end_date'),
+                resignation_date=validated_data.get('resignation_date'),
+                acceptance_deadline=validated_data.get('acceptance_deadline'),
+                compensation=(validated_data.get('compensation') or '').strip(),
+                monthly_salary=(validated_data.get('monthly_salary') or '').strip(),
+                location=(validated_data.get('location') or company.city or '').strip(),
+                reporting_manager=(validated_data.get('reporting_manager') or signatory_name).strip(),
+                signatory_name=signatory_name,
+                signatory_role=signatory_role,
+                custom_description=(validated_data.get('custom_description') or '').strip(),
+                remarks=(validated_data.get('remarks') or '').strip(),
+                status=IssuedDocument.STATUS_VERIFIED,
+                version=version,
+                previous_document=previous_document,
+                file=uploaded_file,
+                blockchain_status=IssuedDocument.BLOCKCHAIN_PENDING,
+                issue_date=issue_date,
+            )
+
+            # Generate final PDF bytes (if none uploaded) & save exact bytes + SHA-256 fingerprint
+            if uploaded_file:
+                document.file_hash = HashService.generate_file_hash(uploaded_file)
+                document.save(update_fields=['file_hash', 'updated_at'])
+            else:
+                pdf_bytes = DocumentService.generate_certificate_pdf_bytes(document, persist_hash=False)
+                document.file_hash = HashService.generate_document_hash(pdf_bytes)
+                filename = DocumentService.build_safe_download_filename(document)
+                document.file.save(filename, ContentFile(pdf_bytes), save=False)
+                document.save(update_fields=['file', 'file_hash', 'updated_at'])
+
+        return document
+
+    @staticmethod
+    def issue_document(
+        hr_user,
+        validated_data: dict,
+        request=None,
+        previous_document: IssuedDocument | None = None,
+    ) -> IssuedDocument:
+        """Issue PDF, compute SHA-256, and register proof on DocumentRegistry.sol."""
+        document = DocumentService._create_document_record(
+            hr_user=hr_user,
+            validated_data=validated_data,
+            request=request,
+            previous_document=previous_document,
         )
 
-        # Compute & persist SHA-256 fingerprint of attachment or generated PDF
-        if uploaded_file:
-            document.file_hash = compute_sha256_file(uploaded_file)
-            document.save(update_fields=['file_hash', 'updated_at'])
+        # Submit real blockchain transaction outside DB atomic lock so failures are logged honestly
+        if BlockchainService.is_configured(require_signer=True):
+            BlockchainService.register_document(document=document, actor=hr_user)
+            if previous_document and previous_document.status in (
+                IssuedDocument.STATUS_VERIFIED,
+                IssuedDocument.STATUS_ACTIVE,
+            ):
+                previous_document.status = IssuedDocument.STATUS_SUPERSEDED
+                previous_document.save(update_fields=['status', 'updated_at'])
         else:
-            DocumentService.generate_certificate_pdf_bytes(document)
+            document.blockchain_status = IssuedDocument.BLOCKCHAIN_UNREGISTERED
+            document.save(update_fields=['blockchain_status', 'updated_at'])
 
         if request is not None:
             DocumentService.record_audit_event(
@@ -168,18 +202,44 @@ class DocumentService:
         try:
             from apps.audit_logs.services import AuditLogService
 
+            action_label = 'Document Reissued' if previous_document else 'Document Issued'
             AuditLogService.log(
-                action='Document Issued',
-                description=f'{company.name} issued {document.get_document_type_display()} ({document.verification_id}) for {document.recipient_name}.',
+                action=action_label,
+                description=(
+                    f'{document.resolved_issuer_name} issued {document.get_document_type_display()} '
+                    f'v{document.version} ({document.verification_id}) for {document.recipient_name}.'
+                ),
                 actor=hr_user,
                 target_type='document',
                 target_id=document.verification_id,
+                metadata={
+                    'version': document.version,
+                    'blockchain_status': document.blockchain_status,
+                    'transaction_hash': document.transaction_hash,
+                },
                 request=request,
             )
         except Exception:
             pass
 
         return document
+
+    @staticmethod
+    def reissue_document(
+        hr_user,
+        previous_document: IssuedDocument,
+        validated_data: dict,
+        request=None,
+    ) -> IssuedDocument:
+        """Issue a corrected version preserving previous proof & marking it superseded on-chain."""
+        if previous_document.status == IssuedDocument.STATUS_REVOKED:
+            raise ValidationError({'detail': 'Cannot reissue an explicitly revoked document; issue a fresh credential.'})
+        return DocumentService.issue_document(
+            hr_user=hr_user,
+            validated_data=validated_data,
+            request=request,
+            previous_document=previous_document,
+        )
 
     @staticmethod
     def get_company_documents(company, doc_type: str = '', doc_status: str = '', search: str = ''):
@@ -211,14 +271,21 @@ class DocumentService:
         return queryset.order_by('-issue_date', '-created_at')
 
     @staticmethod
-    @transaction.atomic
     def revoke_document(document: IssuedDocument, user, reason: str, request=None) -> IssuedDocument:
-        """Mark an issued document as revoked with audit reason."""
+        """Mark an issued document as revoked in both MySQL and DocumentRegistry.sol."""
         if document.status == IssuedDocument.STATUS_REVOKED:
             raise ValidationError({'detail': 'This document has already been revoked.'})
 
+        clean_reason = reason.strip()
+
+        if (
+            BlockchainService.is_configured(require_signer=True)
+            and document.blockchain_status == IssuedDocument.BLOCKCHAIN_CONFIRMED
+        ):
+            BlockchainService.revoke_document(document=document, reason=clean_reason, actor=user)
+
         document.status = IssuedDocument.STATUS_REVOKED
-        document.revocation_reason = reason.strip()
+        document.revocation_reason = clean_reason
         document.save(update_fields=['status', 'revocation_reason', 'updated_at'])
 
         if request is not None:
@@ -316,7 +383,7 @@ class DocumentService:
         return f'{doc_label}_{safe_vid}.pdf'
 
     @staticmethod
-    def generate_certificate_pdf_bytes(document: IssuedDocument) -> bytes:
+    def generate_certificate_pdf_bytes(document: IssuedDocument, persist_hash: bool = True) -> bytes:
         """Render a dynamic multi-page TrustDoc PDF certificate with embedded QR verification code."""
         buffer = io.BytesIO()
         company_name = document.resolved_issuer_name or 'TrustDoc Verified Organization'
@@ -538,9 +605,8 @@ class DocumentService:
 
         ledger_text = (
             f'<b>BLOCKCHAIN VERIFICATION METADATA</b><br/>'
-            f'Verification ID : {escape(document.verification_id)}<br/>'
-            f'Transaction Hash: {escape(document.transaction_hash or "Pending Anchor")}<br/>'
-            f'File SHA-256    : {escape(document.file_hash or "Computed on Export")}<br/>'
+            f'Verification ID : {escape(document.verification_id)} (v{int(document.version or 1)})<br/>'
+            f'Reference No    : {escape(document.reference_number)}<br/>'
             f'Verify Online   : {escape(verify_url)}'
         )
         ledger_box = Table([[Paragraph(ledger_text, mono_style)]], colWidths=[176 * mm])
@@ -566,8 +632,8 @@ class DocumentService:
         pdf_bytes = buffer.getvalue()
         buffer.close()
 
-        if not document.file_hash:
-            document.file_hash = compute_sha256_bytes(pdf_bytes)
+        if persist_hash and not document.file_hash:
+            document.file_hash = HashService.generate_document_hash(pdf_bytes)
             document.save(update_fields=['file_hash', 'updated_at'])
 
         return pdf_bytes

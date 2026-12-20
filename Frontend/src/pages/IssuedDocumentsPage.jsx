@@ -21,7 +21,8 @@ import {
   ShieldCheck,
   Calendar,
   Download,
-  Printer
+  Printer,
+  RefreshCw
 } from 'lucide-react';
 import '../styles/dashboard.css';
 
@@ -40,6 +41,9 @@ export const IssuedDocumentsPage = () => {
   const [revokeDoc, setRevokeDoc] = useState(null);
   const [revokeReason, setRevokeReason] = useState('');
   const [isRevoking, setIsRevoking] = useState(false);
+  const [reissueDoc, setReissueDoc] = useState(null);
+  const [reissueForm, setReissueForm] = useState({ designation: '', compensation: '', custom_description: '', remarks: '' });
+  const [isReissuing, setIsReissuing] = useState(false);
 
   const fetchDocuments = useCallback(async () => {
     setLoading(true);
@@ -66,6 +70,53 @@ export const IssuedDocumentsPage = () => {
   const handleOpenRevoke = (doc) => {
     setRevokeDoc(doc);
     setRevokeReason('');
+  };
+
+  const handleOpenReissue = (doc) => {
+    setReissueDoc(doc);
+    setReissueForm({
+      designation: doc.designation || '',
+      compensation: doc.compensation || '',
+      custom_description: doc.custom_description || '',
+      remarks: ''
+    });
+  };
+
+  const handleConfirmReissue = async () => {
+    if (!reissueDoc) return;
+    setIsReissuing(true);
+    try {
+      const payload = {
+        document_type: reissueDoc.document_type || reissueDoc.type,
+        recipient_name: reissueDoc.recipient_name,
+        recipient_email: reissueDoc.recipient_email,
+        recipient_phone: reissueDoc.recipient_phone || '',
+        employee_id: reissueDoc.employee_id || '',
+        designation: reissueForm.designation.trim() || reissueDoc.designation,
+        department: reissueDoc.department || '',
+        employment_type: reissueDoc.employment_type || 'Full Time',
+        start_date: reissueDoc.start_date || null,
+        end_date: reissueDoc.end_date || null,
+        resignation_date: reissueDoc.resignation_date || null,
+        acceptance_deadline: reissueDoc.acceptance_deadline || null,
+        compensation: reissueForm.compensation.trim(),
+        monthly_salary: reissueDoc.monthly_salary || '',
+        location: reissueDoc.location || '',
+        reporting_manager: reissueDoc.reporting_manager || '',
+        signatory_name: reissueDoc.signatory_name || '',
+        signatory_role: reissueDoc.signatory_role || '',
+        custom_description: reissueForm.custom_description,
+        remarks: reissueForm.remarks
+      };
+      const created = await documentService.reissueDocument(reissueDoc.verification_id || reissueDoc.id, payload);
+      addToast(`Reissued as v${created.version || 2} (${created.verification_id}).`, 'success');
+      setReissueDoc(null);
+      fetchDocuments();
+    } catch (err) {
+      addToast(err.message || 'Document reissue failed.', 'error');
+    } finally {
+      setIsReissuing(false);
+    }
   };
 
   const handleConfirmRevoke = async () => {
@@ -242,15 +293,26 @@ export const IssuedDocumentsPage = () => {
                             <Download size={13} />
                           </button>
 
-                          {doc.status !== 'revoked' && (
-                            <button
-                              type="button"
-                              className="btn btn-danger-outline btn-sm"
-                              onClick={() => handleOpenRevoke(doc)}
-                              title="Revoke Document"
-                            >
-                              <AlertTriangle size={13} /> Revoke
-                            </button>
+                          {doc.status !== 'revoked' && doc.status !== 'superseded' && (
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                onClick={() => handleOpenReissue(doc)}
+                                title="Reissue New Version"
+                              >
+                                <RefreshCw size={13} /> Reissue
+                              </button>
+
+                              <button
+                                type="button"
+                                className="btn btn-danger-outline btn-sm"
+                                onClick={() => handleOpenRevoke(doc)}
+                                title="Revoke Document"
+                              >
+                                <AlertTriangle size={13} /> Revoke
+                              </button>
+                            </>
                           )}
                         </div>
                       </td>
@@ -429,6 +491,79 @@ export const IssuedDocumentsPage = () => {
                 value={revokeReason}
                 onChange={(e) => setRevokeReason(e.target.value)}
                 required
+              />
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Reissue Document Modal */}
+      <Modal
+        isOpen={!!reissueDoc}
+        onClose={() => setReissueDoc(null)}
+        title="Reissue Document (New Blockchain Version)"
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setReissueDoc(null)}
+              disabled={isReissuing}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={handleConfirmReissue}
+              disabled={isReissuing}
+            >
+              {isReissuing ? 'Reissuing...' : 'Issue Corrected Version'}
+            </button>
+          </>
+        }
+      >
+        {reissueDoc && (
+          <div>
+            <p style={{ color: '#475569', fontSize: '0.875rem', marginBottom: '1rem' }}>
+              Generates a new PDF (v{(reissueDoc.version || 1) + 1}), registers its SHA-256 hash on the blockchain,
+              and marks <strong>{reissueDoc.verification_id}</strong> as superseded while preserving history.
+            </p>
+            <div className="form-group">
+              <label>Designation</label>
+              <input
+                type="text"
+                className="form-control"
+                value={reissueForm.designation}
+                onChange={(e) => setReissueForm((prev) => ({ ...prev, designation: e.target.value }))}
+              />
+            </div>
+            <div className="form-group">
+              <label>Compensation</label>
+              <input
+                type="text"
+                className="form-control"
+                value={reissueForm.compensation}
+                onChange={(e) => setReissueForm((prev) => ({ ...prev, compensation: e.target.value }))}
+              />
+            </div>
+            <div className="form-group">
+              <label>Updated Description</label>
+              <textarea
+                rows={4}
+                className="form-control"
+                value={reissueForm.custom_description}
+                onChange={(e) => setReissueForm((prev) => ({ ...prev, custom_description: e.target.value }))}
+              />
+            </div>
+            <div className="form-group">
+              <label>Correction Remarks</label>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="Reason for reissuing corrected version..."
+                value={reissueForm.remarks}
+                onChange={(e) => setReissueForm((prev) => ({ ...prev, remarks: e.target.value }))}
               />
             </div>
           </div>

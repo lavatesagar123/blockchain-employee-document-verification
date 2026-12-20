@@ -23,11 +23,25 @@ class IssuedDocument(TimeStampedModel):
     STATUS_VERIFIED = 'verified'
     STATUS_ACTIVE = 'active'
     STATUS_REVOKED = 'revoked'
+    STATUS_SUPERSEDED = 'superseded'
 
     STATUS_CHOICES = [
         (STATUS_VERIFIED, 'Verified'),
         (STATUS_ACTIVE, 'Active'),
         (STATUS_REVOKED, 'Revoked'),
+        (STATUS_SUPERSEDED, 'Superseded'),
+    ]
+
+    BLOCKCHAIN_PENDING = 'pending'
+    BLOCKCHAIN_CONFIRMED = 'confirmed'
+    BLOCKCHAIN_FAILED = 'failed'
+    BLOCKCHAIN_UNREGISTERED = 'unregistered'
+
+    BLOCKCHAIN_STATUS_CHOICES = [
+        (BLOCKCHAIN_PENDING, 'Pending Blockchain Confirmation'),
+        (BLOCKCHAIN_CONFIRMED, 'Confirmed On-Chain'),
+        (BLOCKCHAIN_FAILED, 'Blockchain Transaction Failed'),
+        (BLOCKCHAIN_UNREGISTERED, 'Not Submitted to Blockchain'),
     ]
 
     verification_id = models.CharField(max_length=64, unique=True, db_index=True)
@@ -89,8 +103,28 @@ class IssuedDocument(TimeStampedModel):
 
     file = models.FileField(upload_to='issued_documents/%Y/%m/', null=True, blank=True)
     file_hash = models.CharField(max_length=64, blank=True, default='')
+    version = models.PositiveIntegerField(default=1)
+    previous_document = models.ForeignKey(
+        'self',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='reissues',
+    )
     transaction_hash = models.CharField(max_length=66, blank=True, default='')
     block_number = models.PositiveBigIntegerField(null=True, blank=True)
+    blockchain_status = models.CharField(
+        max_length=20,
+        choices=BLOCKCHAIN_STATUS_CHOICES,
+        default=BLOCKCHAIN_PENDING,
+        db_index=True,
+    )
+    blockchain_network = models.CharField(max_length=64, blank=True, default='')
+    contract_address = models.CharField(max_length=42, blank=True, default='')
+    blockchain_doc_ref = models.CharField(max_length=66, blank=True, default='')
+    blockchain_error = models.TextField(blank=True, default='')
+    issuer_wallet_address = models.CharField(max_length=42, blank=True, default='')
+    blockchain_registered_at = models.DateTimeField(null=True, blank=True)
 
     issue_date = models.DateField(null=True, blank=True)
 
