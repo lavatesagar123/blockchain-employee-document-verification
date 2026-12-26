@@ -8,6 +8,7 @@ from pathlib import Path
 from django.conf import settings
 from django.utils import timezone
 from eth_account import Account
+from eth_typing import ChecksumAddress
 from web3 import Web3
 from web3.middleware import ExtraDataToPOAMiddleware
 
@@ -164,7 +165,7 @@ class BlockchainService:
             raise BlockchainConfigurationError(f'Invalid BLOCKCHAIN_PRIVATE_KEY: {exc}') from exc
 
     @staticmethod
-    def resolve_contract_address() -> str:
+    def resolve_contract_address() -> ChecksumAddress:
         cfg = BlockchainService.get_config()
         addr = cfg['contract_address']
         if not addr:
@@ -270,7 +271,7 @@ class BlockchainService:
             receipt = w3.eth.wait_for_transaction_receipt(raw_hash, timeout=cfg['timeout'])
             receipt_tx_hash = _normalize_hex_0x(receipt['transactionHash'].hex())
             block_num = int(receipt['blockNumber'])
-            gas_used = int(receipt.get('gasUsed', 0))
+            gas_used = receipt.get('gasUsed', 0)
             contract_addr = receipt.get('contractAddress') or contract_address
 
             if receipt.get('status') != 1:
@@ -431,6 +432,13 @@ class BlockchainService:
             if prev_vid
             else BlockchainTransaction.ACTION_REGISTER_DOCUMENT
         )
+
+        # If previous version was never confirmed on the active contract (e.g. old local chain or pending tx),
+        # register the new version without linking an on-chain previousVersionId so Solidity does not revert.
+        if prev_vid:
+            prev_exists = contract.functions.verifyDocument(prev_vid, b'\x00' * 32).call()[0]
+            if not prev_exists:
+                prev_vid = ''
 
         tx_builder = contract.functions.registerDocument(
             document.verification_id,

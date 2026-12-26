@@ -77,6 +77,12 @@ export const EmployeeManagementPage = () => {
     }
     if (!addForm.designation.trim()) errs.designation = 'Designation/role is required';
     if (!addForm.employee_id.trim()) errs.employee_id = 'Employee ID is required';
+    if (addForm.phone.trim()) {
+      const digits = addForm.phone.replace(/\D/g, '');
+      if (digits.length < 7 || digits.length > 15) {
+        errs.phone = 'Enter a valid phone number (7 to 15 digits)';
+      }
+    }
     if (!addForm.password) {
       errs.password = 'Login password is required';
     } else if (addForm.password.length < 6) {
@@ -93,7 +99,11 @@ export const EmployeeManagementPage = () => {
 
     setSaving(true);
     try {
-      await employeeService.createEmployee(addForm);
+      const payload = {
+        ...addForm,
+        joining_date: addForm.joining_date || null
+      };
+      await employeeService.createEmployee(payload);
       addToast(`Employee '${addForm.name}' onboarded successfully.`, 'success');
       setAddModalOpen(false);
       setAddForm({
@@ -106,8 +116,18 @@ export const EmployeeManagementPage = () => {
         joining_date: '',
         password: ''
       });
+      setAddErrors({});
       fetchEmployees();
     } catch (err) {
+      if (err.data && typeof err.data === 'object') {
+        const fieldErrs = {};
+        Object.entries(err.data).forEach(([key, val]) => {
+          fieldErrs[key] = Array.isArray(val) ? val[0] : String(val);
+        });
+        if (Object.keys(fieldErrs).length > 0) {
+          setAddErrors(fieldErrs);
+        }
+      }
       addToast(err.message || 'Failed to add employee.', 'error');
     } finally {
       setSaving(false);
@@ -351,9 +371,10 @@ export const EmployeeManagementPage = () => {
               label="Phone Number"
               name="phone"
               type="tel"
-              placeholder="+1 (555) 000-0000"
+              placeholder="+91 98765 43210"
               value={addForm.phone}
               onChange={(e) => setAddForm({ ...addForm, phone: e.target.value })}
+              error={addErrors.phone}
             />
           </div>
 

@@ -64,6 +64,15 @@ class HREmployeeCreateSerializer(serializers.Serializer):
     location = serializers.CharField(max_length=200, required=False, allow_blank=True, default='')
     password = serializers.CharField(write_only=True, min_length=6, required=False, allow_blank=True)
 
+    def to_internal_value(self, data):
+        if hasattr(data, 'copy'):
+            data = data.copy()
+        elif isinstance(data, dict):
+            data = dict(data)
+        if isinstance(data, dict) and data.get('joining_date') == '':
+            data['joining_date'] = None
+        return super().to_internal_value(data)
+
     def validate_name(self, value):
         if not value.strip():
             raise serializers.ValidationError('Full name is required.')

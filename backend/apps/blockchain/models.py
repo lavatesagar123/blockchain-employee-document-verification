@@ -9,6 +9,8 @@ from apps.common.models import TimeStampedModel
 class SmartContractDeployment(TimeStampedModel):
     """Stores deployed DocumentRegistry contract metadata and ABI."""
 
+    objects = models.Manager()
+
     contract_name = models.CharField(max_length=100, default='DocumentRegistry')
     network = models.CharField(max_length=80, db_index=True)
     chain_id = models.PositiveBigIntegerField(default=0)
@@ -31,6 +33,8 @@ class SmartContractDeployment(TimeStampedModel):
 
 class BlockchainTransaction(TimeStampedModel):
     """Audit ledger for every real EVM transaction submitted by TrustDoc."""
+
+    objects = models.Manager()
 
     ACTION_DEPLOY = 'deploy'
     ACTION_AUTHORIZE_COMPANY = 'authorize_company'
