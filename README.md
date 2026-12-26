@@ -129,8 +129,8 @@ blockchain emp system/
    - **Connection Name**: `TrustDoc MySQL`
    - **Connection Method**: `Standard (TCP/IP)`
    - **Hostname**: `localhost`
-   - **Port**: `3307`
-   - **Username**: `root`
+   - **Port**: `mysql port`
+   - **Username**: `Db username`
 4. Click **Store in Vault...** and enter your MySQL password.
 5. Click **Test Connection** -> **OK**.
 6. Open the connection and run:
@@ -171,45 +171,26 @@ blockchain emp system/
 
    DB_ENGINE=django.db.backends.mysql
    DB_NAME=trustdoc_db
-   DB_USER=root
+   DB_USER= db username
    DB_PASSWORD=<your-mysql-password>
    DB_HOST=
-   DB_PORT=3307
+   DB_PORT=
 
-   CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+   CORS_ALLOWED_ORIGINS=http://localhost:5173
    FRONTEND_BASE_URL=http://localhost:5173
 
-   ADMIN_USERNAME=admin
-   ADMIN_EMAIL=admin@trustdoc.local
-   ADMIN_PASSWORD=<your-admin-password>
+  
 
    BLOCKCHAIN_ENABLED=True
    BLOCKCHAIN_NETWORK=ganache-local
-   BLOCKCHAIN_CHAIN_ID=1337
-   BLOCKCHAIN_RPC_URL=http://127.0.0.1:8545
+   BLOCKCHAIN_CHAIN_ID=
+   BLOCKCHAIN_RPC_URL=
    BLOCKCHAIN_PRIVATE_KEY=<your-ganache-or-testnet-private-key>
    BLOCKCHAIN_CONTRACT_ADDRESS=<deployed-contract-address>
    BLOCKCHAIN_TX_TIMEOUT=120
    ```
 
-5. Run database migrations:
-   ```powershell
-   python manage.py migrate
-   ```
-
-6. Provision accounts (no credentials are hardcoded in code):
-   - **Super Admin** (reads `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` from `.env`):
-     ```powershell
-     python manage.py ensure_admin
-     ```
-   - **HR & Employee accounts** (accepts CLI flags or env vars; generates random secure passwords if omitted):
-     ```powershell
-     python manage.py seed_demo_accounts --hr-email="hr@trustdoc.local" --emp-email="emp@trustdoc.local"
-     ```
-
----
-
-## 7. Blockchain Setup & Smart Contract Deployment
+## 5. Blockchain Setup & Smart Contract Deployment
 
 > **Security Rule**: Never place blockchain private keys in React frontend code. Keep keys and RPC URLs strictly in `backend/.env`.
 
@@ -278,9 +259,9 @@ Keep **3 terminals** open:
 
 | Terminal | Command | URL |
 |---|---|---|
-| **1. Blockchain (Ganache)** | `npx ganache --port 8545 --chain.chainId 1337` | `http://127.0.0.1:8545` |
-| **2. Backend (Django)** | `cd "d:\blockchain emp system\backend"; python manage.py runserver 0.0.0.0:8000` | `http://127.0.0.1:8000/api/` |
-| **3. Frontend (Vite)** | `cd "d:\blockchain emp system\Frontend"; npm run dev` | `http://localhost:5173` |
+| **1. Blockchain (Ganache)** | `npx ganache --port 8545 --chain.chainId 1337` 
+| **2. Backend (Django)** | `cd "d:\blockchain emp system\backend"; python manage.py runserver 0.0.0.0:8000` 
+| **3. Frontend (Vite)** | `cd "d:\blockchain emp system\Frontend"; npm run dev`
 
 ---
 
@@ -379,7 +360,7 @@ python manage.py test -v 2
 
 ## 13. Troubleshooting
 
-- **MySQL connection refused on `3306`**: This environment's `MySQL80` service listens on port `3307`. Ensure `DB_PORT=3307` in `backend/.env` and MySQL Workbench.
+- **MySQL connection refused on `3306`**: This environment's `MySQL80` service listens on port `3306`. Ensure `DB_PORT=3306` in `backend/.env` and MySQL Workbench.
 - **Ganache restarted**: Local Ganache chains are in-memory by default. Re-run `python manage.py deploy_contract --network ganache-local` and update `BLOCKCHAIN_CONTRACT_ADDRESS` in `backend/.env`.
 - **Missing `README.md` in git**: Ensure `backend/.gitignore` does not ignore `README.md`.
-- **Auth errors on seeding**: `ensure_admin` requires `ADMIN_PASSWORD` in `.env` or environment variables. `seed_demo_accounts` accepts `--hr-password` / `--emp-password` flags or generates secure passwords at runtime.
+
